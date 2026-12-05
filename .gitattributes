@@ -1,0 +1,5 @@
+*.bin binary
+*.npy binary
+*.onnx binary
+*.pth binary
+*.ipynb -text

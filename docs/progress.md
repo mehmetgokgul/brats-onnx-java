@@ -1,0 +1,77 @@
+# Progress Log
+
+## Where we are
+
+- **Done:** steps 1–4 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0).
+- **Next:** step 5 — read `export/input.bin` into a `float[]` in Java.
+
+## Plan
+
+Phase 1 — core (Java + ONNX Runtime, no Spring)
+
+| # | Step | Status |
+|---|---|---|
+| 1 | Generate reference slice and PyTorch logits (Kaggle) | ✅ |
+| 2 | Export `unet.onnx` (opset 17, `image` → `logits`) | ✅ |
+| 3 | Verify onnxruntime vs PyTorch | ✅ |
+| 4 | Maven project + onnxruntime dependency | ✅ |
+| 5 | Read `.bin` into `float[]` | ⏳ |
+| 6 | Run the model with `OrtSession`, check output shape from the tensor | |
+| 7 | Sigmoid + 0.5 threshold, max abs diff vs Python | |
+| 8 | Write the 3-channel mask as PNG (WT red, TC green, ET blue) | |
+| 9 | Split into classes (`TensorLoader`, `SegmentationModel`, `MaskWriter`) | |
+| 10 | JUnit 5 test (two checks, see below) | |
+| — | Extra measurement: Dice on tumor-only slices vs all slices | |
+| 11 | README | |
+
+Phase 2 — Spring Boot REST service (starts after the core test is green): steps 12–17, Docker optional (18).
+
+## Results so far
+
+### Step 1 — reference slice
+- Test split rebuilt exactly as in training: first 300 patients (sorted), `random.seed(42)`, 70/15/15.
+- 45 test patients, **16 skipped** by the loader (missing/corrupt files) → effective test set **29 patients**.
+- Test slice count **4053**, identical to the original training run → split verified.
+- Selected slice: `BraTS2021_00262_slice_54` (largest WT among slices where WT, TC and ET are all non-empty).
+  GT pixels: WT 2192, TC 398, ET 298. PyTorch Dice on this slice: WT 0.968, TC 0.954, ET 0.806.
+- Input is cast float32 → float16 → float32, matching what the model saw in training.
+
+### Steps 2–3 — ONNX
+- smp 0.5.0 has no `set_swish`; export worked without the expected Swish workaround.
+- The ONNX graph has no fixed output dims (`[?, 3, ?, ?]`); the real shape `(1, 3, 240, 240)` is only known at runtime.
+- ONNX vs PyTorch: max abs logit diff **6.9e-4**, **0** mask pixels differ.
+- `atol=1e-4` failed. Diagnosis: diff spread over 18% of elements (median 3.9e-5), largest at a logit of -23
+  (relative 3e-5), still 3.8e-4 with all ORT graph optimizations off → float32 summation-order noise, not a bug.
+- **Acceptance criterion:** max abs logit diff < 1e-3 **and** 0 mask pixels differ.
+
+## Decisions for later steps
+
+- Java reads the output shape from the result tensor and asserts `(1, 3, 240, 240)`; no hard-coded shape.
+- JUnit test makes two separate checks:
+  1. Java vs Python-ONNX (`export/logits_onnx.bin`) — tight tolerance (same engine, same version).
+  2. Java vs PyTorch (`export/logits_torch.bin`) — max abs diff < 1e-3 and 0 mask pixels differ.
+- Java onnxruntime version = Python onnxruntime version (1.32.0).
+- PNG colors follow the original project: WT red, TC green, ET blue; draw WT → TC → ET (ET ⊂ TC ⊂ WT).
+- Extra Dice measurement: three columns — all slices (must reproduce 0.8980 / 0.9363 / 0.9290),
+  tumor slices (WT+TC+ET > 0), and per-channel (only slices where that channel's GT is non-empty). Run on GPU.
+
+## Environment notes
+
+- Kaggle mounts datasets at `/kaggle/input/datasets/<owner>/<slug>/`:
+  - data: `/kaggle/input/datasets/mehmetgkgl/brats2021/BraTS2021_Training_Data`
+  - weights: `/kaggle/input/datasets/mehmetgkgl/brats-unet-weights/brats_unet_model_4channel.pth`
+- Training used smp 0.5.0 / torch 2.8.0; the export session ran torch 2.11.0 (CPU), Python 3.13, onnxruntime 1.32.0.
+- `pip install segmentation-models-pytorch==0.5.0 onnx onnxruntime` needs Kaggle Internet: On.
+- Kaggle cells must not start with `%%` (Jupyter cell magic) — keep the leading `#` on `# %%` headers.
+
+## Files
+
+| Path | What |
+|---|---|
+| `kaggle/01_prepare_slice.py` | Step 1 (cells A–D) |
+| `kaggle/02_export_and_verify_onnx.py` | Steps 2–3 (cells E–H, G2 = diagnosis) |
+| `export/input.bin` | `(1,4,240,240)` float32 LE, FLAIR/T1/T1ce/T2 |
+| `export/logits_torch.bin` | PyTorch logits `(1,3,240,240)` float32 LE |
+| `export/logits_onnx.bin` | Python onnxruntime logits, same layout |
+| `export/unet.onnx` | The model |
+| `export/meta.json` | Slice name, shapes, versions |
