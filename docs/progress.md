@@ -2,8 +2,8 @@
 
 ## Where we are
 
-- **Done:** steps 1–4 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0).
-- **Next:** step 5 — read `export/input.bin` into a `float[]` in Java.
+- **Done:** steps 1–5 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader).
+- **Next:** step 6 — run the model with `OrtSession`, read the output shape from the tensor.
 
 ## Plan
 
@@ -15,8 +15,8 @@ Phase 1 — core (Java + ONNX Runtime, no Spring)
 | 2 | Export `unet.onnx` (opset 17, `image` → `logits`) | ✅ |
 | 3 | Verify onnxruntime vs PyTorch | ✅ |
 | 4 | Maven project + onnxruntime dependency | ✅ |
-| 5 | Read `.bin` into `float[]` | ⏳ |
-| 6 | Run the model with `OrtSession`, check output shape from the tensor | |
+| 5 | Read `.bin` into `float[]` | ✅ |
+| 6 | Run the model with `OrtSession`, check output shape from the tensor | ⏳ |
 | 7 | Sigmoid + 0.5 threshold, max abs diff vs Python | |
 | 8 | Write the 3-channel mask as PNG (WT red, TC green, ET blue) | |
 | 9 | Split into classes (`TensorLoader`, `SegmentationModel`, `MaskWriter`) | |
@@ -43,6 +43,10 @@ Phase 2 — Spring Boot REST service (starts after the core test is green): step
 - `atol=1e-4` failed. Diagnosis: diff spread over 18% of elements (median 3.9e-5), largest at a logit of -23
   (relative 3e-5), still 3.8e-4 with all ORT graph optimizations off → float32 summation-order noise, not a bug.
 - **Acceptance criterion:** max abs logit diff < 1e-3 **and** 0 mask pixels differ.
+
+### Step 5 — Java loader
+- `TensorLoader.load(path)` reads little-endian float32 (`ByteOrder.LITTLE_ENDIAN` set before `asFloatBuffer()`).
+- Verified against Python values: length 230400, first 3 = -1.1757812, min -1.2578125, max 4.1054688, `[0,2,120,120]` = 0.7319336.
 
 ## Decisions for later steps
 

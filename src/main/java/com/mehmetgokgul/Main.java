@@ -1,18 +1,30 @@
 package com.mehmetgokgul;
-import ai.onnxruntime.OrtEnvironment;
 
-//TIP To <b>Run</b> code, press <shortcut actionId="Run"/> or
-// click the <icon src="AllIcons.Actions.Execute"/> icon in the gutter.
+import java.io.IOException;
+
 public class Main {
-    static void main() {
-        //TIP Press <shortcut actionId="ShowIntentionActions"/> with your caret at the highlighted text
-        // to see how IntelliJ IDEA suggests fixing it.
-        IO.println(String.format("Hello and welcome!"));
+    static void main() throws IOException {
 
-        for (int i = 1; i <= 5; i++) {
-            //TIP Press <shortcut actionId="Debug"/> to start debugging your code. We have set one <icon src="AllIcons.Debugger.Db_set_breakpoint"/> breakpoint
-            // for you, but you can always add more by pressing <shortcut actionId="ToggleLineBreakpoint"/>.
-            IO.println("i = " + i);
+        float[] floats = TensorLoader.load("export/input.bin");
+        testLoad(floats);
+    }
+
+    public static void testLoad(float[] floats) {
+        System.out.println("The length: " + floats.length);
+        System.out.println("First 3 element: " + floats[0] + ", " + floats[1] + ", " + floats[2]);
+
+        float min = Float.MAX_VALUE;
+        float max = -Float.MAX_VALUE;
+        for (float v : floats) {
+            min = Math.min(min, v);
+            max = Math.max(max, v);
         }
+        System.out.println("Min element: " + min + "\nMax element: " + max);
+
+        int n = 0, c = 2, h = 120, w = 120;
+        int index = ((n * 4 + c) * 240 + h) * 240 + w;   // = 2*57600 + 120*240 + 120
+        // NCHW 4D -> 1D index: index = n * (C * H * W) + c * (H * W) + h * W + w
+        System.out.println("Coordinate [0, 2, 120, 120]: " + floats[index]);              // 0.7319336
     }
 }
+
