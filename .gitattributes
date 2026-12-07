@@ -2,4 +2,4 @@
 *.npy binary
 *.onnx binary
 *.pth binary
-*.ipynb -text
+*.ipynb -text linguist-documentation
