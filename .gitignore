@@ -41,3 +41,4 @@ build/
 notes/
 onnx-java-prompt.md
 __pycache__/
+.idea/vcs.xml

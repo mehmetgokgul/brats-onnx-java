@@ -3,26 +3,30 @@
 ## Where we are
 
 - **Done:** steps 1–5 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader).
-- **Next:** step 6 — run the model with `OrtSession`, read the output shape from the tensor.
+- **In progress:** step 6. Substeps A–C are done (session opens, input tensor built, `run()` succeeds).
+  Remaining: D (read the output shape), E (assert the shape and copy the logits into a `float[]`),
+  F (compare against `export/logits_onnx.bin`).
+- **Next action:** in `Main.java`, replace the `"Run OK"` println with the step-D block:
+  `(OnnxTensor) result.get("logits").orElseThrow()`, then `((TensorInfo) out.getInfo()).getShape()`.
 
 ## Plan
 
 Phase 1 — core (Java + ONNX Runtime, no Spring)
 
-| # | Step | Status |
-|---|---|---|
-| 1 | Generate reference slice and PyTorch logits (Kaggle) | ✅ |
-| 2 | Export `unet.onnx` (opset 17, `image` → `logits`) | ✅ |
-| 3 | Verify onnxruntime vs PyTorch | ✅ |
-| 4 | Maven project + onnxruntime dependency | ✅ |
-| 5 | Read `.bin` into `float[]` | ✅ |
-| 6 | Run the model with `OrtSession`, check output shape from the tensor | ⏳ |
-| 7 | Sigmoid + 0.5 threshold, max abs diff vs Python | |
-| 8 | Write the 3-channel mask as PNG (WT red, TC green, ET blue) | |
-| 9 | Split into classes (`TensorLoader`, `SegmentationModel`, `MaskWriter`) | |
-| 10 | JUnit 5 test (two checks, see below) | |
-| — | Extra measurement: Dice on tumor-only slices vs all slices | |
-| 11 | README | |
+| #   | Step                                                                   | Status |
+| --- | ---------------------------------------------------------------------- | ------ |
+| 1   | Generate reference slice and PyTorch logits (Kaggle)                   | ✅      |
+| 2   | Export `unet.onnx` (opset 17, `image` → `logits`)                      | ✅      |
+| 3   | Verify onnxruntime vs PyTorch                                          | ✅      |
+| 4   | Maven project + onnxruntime dependency                                 | ✅      |
+| 5   | Read `.bin` into `float[]`                                             | ✅      |
+| 6   | Run the model with `OrtSession`, check output shape from the tensor    | ⏳      |
+| 7   | Sigmoid + 0.5 threshold, max abs diff vs Python                        |        |
+| 8   | Write the 3-channel mask as PNG (WT red, TC green, ET blue)            |        |
+| 9   | Split into classes (`TensorLoader`, `SegmentationModel`, `MaskWriter`) |        |
+| 10  | JUnit 5 test (two checks, see below)                                   |        |
+| —   | Extra measurement: Dice on tumor-only slices vs all slices             |        |
+| 11  | README                                                                 |        |
 
 Phase 2 — Spring Boot REST service (starts after the core test is green): steps 12–17, Docker optional (18).
 
@@ -43,6 +47,16 @@ Phase 2 — Spring Boot REST service (starts after the core test is green): step
 - `atol=1e-4` failed. Diagnosis: diff spread over 18% of elements (median 3.9e-5), largest at a logit of -23
   (relative 3e-5), still 3.8e-4 with all ORT graph optimizations off → float32 summation-order noise, not a bug.
 - **Acceptance criterion:** max abs logit diff < 1e-3 **and** 0 mask pixels differ.
+
+### Step 6 — running the model from Java (partial)
+- `session.getInputNames()` / `getOutputNames()` return `[image]` / `[logits]`, matching the export.
+- `OnnxTensor.createTensor(env, FloatBuffer.wrap(floats), new long[]{1,4,240,240})` succeeds, so the
+  element count (230400) agrees with the declared shape. `FloatBuffer.wrap` avoids copying the 900 KB input.
+- `session.run(Map.of("image", tensor))` returns 1 output.
+- `OrtSession`, `OnnxTensor` and `OrtSession.Result` all hold native memory and must be closed;
+  tensors inside a `Result` are closed with it, so the output tensor needs no separate `close()`.
+- Java 25 prints a `java.lang.System::load has been called` restricted-method warning for the ORT
+  native library. It is harmless; `--enable-native-access=ALL-UNNAMED` silences it.
 
 ### Step 5 — Java loader
 - `TensorLoader.load(path)` reads little-endian float32 (`ByteOrder.LITTLE_ENDIAN` set before `asFloatBuffer()`).
