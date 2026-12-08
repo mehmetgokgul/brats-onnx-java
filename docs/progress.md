@@ -2,8 +2,8 @@
 
 ## Where we are
 
-- **Done:** steps 1–7 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch).
-- **Next:** step 8 — write the 3-channel mask as a PNG (WT red, TC green, ET blue).
+- **Done:** steps 1–8 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG).
+- **Next:** step 9 — split `Main` into classes (`TensorLoader`, `SegmentationModel`, `MaskWriter`).
 
 ## Plan
 
@@ -18,8 +18,8 @@ Phase 1 — core (Java + ONNX Runtime, no Spring)
 | 5   | Read `.bin` into `float[]`                                             | ✅      |
 | 6   | Run the model with `OrtSession`, check output shape from the tensor    | ✅      |
 | 7   | Sigmoid + 0.5 threshold, max abs diff vs Python                        | ✅      |
-| 8   | Write the 3-channel mask as PNG (WT red, TC green, ET blue)            | ⏳      |
-| 9   | Split into classes (`TensorLoader`, `SegmentationModel`, `MaskWriter`) |        |
+| 8   | Write the 3-channel mask as PNG (WT red, TC green, ET blue)            | ✅      |
+| 9   | Split into classes (`TensorLoader`, `SegmentationModel`, `MaskWriter`) | ⏳      |
 | 10  | JUnit 5 test (two checks, see below)                                   |        |
 | —   | Extra measurement: Dice on tumor-only slices vs all slices             |        |
 | 11  | README                                                                 |        |
@@ -81,6 +81,23 @@ Phase 2 — Spring Boot REST service (starts after the core test is green): step
 - Strict `>` matches the Python `to_mask`.
 - All inputs (`input.bin`, both reference logit files) are loaded before the session opens, so a
   missing file fails before inference (a typo in the torch path was caught this way).
+
+### Step 8 — mask as PNG
+- `writeMaskPng` paints a 240x240 `TYPE_INT_RGB` image: channel loop outermost, so WT (red) is drawn
+  first, then TC (green), then ET (blue). Later channels overwrite earlier ones, which is what the
+  nesting ET ⊂ TC ⊂ WT calls for.
+- `setRGB(x, y, rgb)` takes the column first, the NCHW index takes the row first. Orientation was
+  verified against the data, not just by eye: WT spans columns 74–136 and rows 177–227, centroid
+  (107, 203), and the red region in `out/mask.png` sits exactly there.
+- `ImageIO.write` returns `false` instead of throwing when no encoder matches, and it fails silently
+  if the parent directory is missing. The method creates the directory first and turns a `false`
+  return into an `IOException`.
+- Predicted pixels on this slice (PyTorch logits): WT 2117, TC 401, ET 397, against GT WT 2192,
+  TC 398, ET 298. ET is over-predicted, consistent with its 0.806 Dice.
+- **Green is nearly invisible in the PNG, and that is correct.** TC is 401 px and ET is 397 px, so ET
+  covers almost all of TC and is drawn on top. Worth a note in the README so the image is not read
+  as a missing channel.
+- `out/` is gitignored. For the README a copy of the PNG goes under `docs/`.
 
 ### Step 5 — Java loader
 - `TensorLoader.load(path)` reads little-endian float32 (`ByteOrder.LITTLE_ENDIAN` set before `asFloatBuffer()`).

@@ -2,8 +2,12 @@ package com.mehmetgokgul;
 
 import java.io.IOException;
 import java.nio.FloatBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Map;
+import java.awt.image.BufferedImage;
+import javax.imageio.ImageIO;
 
 import ai.onnxruntime.*;
 
@@ -17,9 +21,13 @@ public class Main {
     // NCHW: 1 slice, 4 MRI channels (FLAIR/T1/T1ce/T2), 240x240 after crop + zoom.
     private static final long[] INPUT_SHAPE = {1, 4, 240, 240};
     private static final long[] OUTPUT_SHAPE = {1, 3, 240, 240};
-    private static final int PIXELS_PER_CHANNEL = 240 * 240;
+    private static final int IMAGE_WIDTH = 240;
+    private static final int IMAGE_HEIGHT = 240;
+    private static final int PIXELS_PER_CHANNEL = IMAGE_HEIGHT * IMAGE_WIDTH;
     // Output channel order from the export.
     private static final String[] CHANNEL_NAMES = {"WT", "TC", "ET"};
+    private static final String OUT_PATH = "out/mask.png";
+    private static final int[] CHANNEL_COLORS = {0xFF0000, 0x00FF00, 0x0000FF};
 
     static void main() throws IOException, OrtException {
         float[] input = TensorLoader.load(INPUT_PATH);
@@ -65,7 +73,8 @@ public class Main {
             System.out.println(CHANNEL_NAMES[channel] + " differ= "
                     + countDifferentPixels(torchMask, javaMask, channel) + " / " + PIXELS_PER_CHANNEL);
         }
-
+        writeMaskPng(javaMask, OUT_PATH);
+        System.out.println("maskPng is written, the path: " + OUT_PATH);
     }
 
     private static float maxDiff(float[] reference, float[] actual) {
@@ -104,5 +113,34 @@ public class Main {
         }
         return count;
     }
-}
 
+    private static void writeMaskPng(boolean[] mask, String path) throws IOException {
+        Path file = Path.of(path);
+        Path directory = file.getParent();
+        // getParent() is null for a bare file name, and that needs no directory created.
+        if (directory != null) {
+            Files.createDirectories(directory);
+        }
+
+        BufferedImage image = new BufferedImage(IMAGE_WIDTH, IMAGE_HEIGHT, BufferedImage.TYPE_INT_RGB);
+
+        // Drawn in CHANNEL_NAMES order, outer region first (WT, TC, ET): setRGB replaces a pixel, so
+        // the inner region wins where they overlap. Reordering the arrays would hide a channel silently.
+        for (int channel = 0; channel < CHANNEL_NAMES.length; channel++) {
+            for (int row = 0; row < IMAGE_HEIGHT; row++) {
+                for (int col = 0; col < IMAGE_WIDTH; col++) {
+                    int index = channel * PIXELS_PER_CHANNEL + row * IMAGE_WIDTH + col;
+                    if (mask[index]) {
+                        image.setRGB(col, row, CHANNEL_COLORS[channel]);
+                    }
+                }
+            }
+        }
+
+        boolean written = ImageIO.write(image, "png", file.toFile());
+        if (!written) {
+            throw new IOException("No PNG encoder found for path: " + path);
+        }
+    }
+
+}
