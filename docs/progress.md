@@ -2,8 +2,8 @@
 
 ## Where we are
 
-- **Done:** steps 1–6 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java).
-- **Next:** step 7 — sigmoid + 0.5 threshold, then max abs diff against `export/logits_torch.bin`.
+- **Done:** steps 1–7 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch).
+- **Next:** step 8 — write the 3-channel mask as a PNG (WT red, TC green, ET blue).
 
 ## Plan
 
@@ -17,8 +17,8 @@ Phase 1 — core (Java + ONNX Runtime, no Spring)
 | 4   | Maven project + onnxruntime dependency                                 | ✅      |
 | 5   | Read `.bin` into `float[]`                                             | ✅      |
 | 6   | Run the model with `OrtSession`, check output shape from the tensor    | ✅      |
-| 7   | Sigmoid + 0.5 threshold, max abs diff vs Python                        | ⏳      |
-| 8   | Write the 3-channel mask as PNG (WT red, TC green, ET blue)            |        |
+| 7   | Sigmoid + 0.5 threshold, max abs diff vs Python                        | ✅      |
+| 8   | Write the 3-channel mask as PNG (WT red, TC green, ET blue)            | ⏳      |
 | 9   | Split into classes (`TensorLoader`, `SegmentationModel`, `MaskWriter`) |        |
 | 10  | JUnit 5 test (two checks, see below)                                   |        |
 | —   | Extra measurement: Dice on tumor-only slices vs all slices             |        |
@@ -65,6 +65,22 @@ Phase 2 — Spring Boot REST service (starts after the core test is green): step
 - `Arrays.equals` is right for comparing two shapes but wrong for a length guard — on `float[]` it
   compares contents, so a tiny real difference would have been reported as a length mismatch.
   `maxDiff` guards with `reference.length != actual.length` instead.
+
+### Step 7 — sigmoid + threshold vs PyTorch
+- Java vs PyTorch logits: max abs diff **6.904602e-4** (< 1e-3), the same figure as Python ONNX vs PyTorch.
+- Masks: **0 differing pixels in each of WT, TC and ET** (counted per channel, out of 57600 each).
+  Both acceptance criteria pass from Java.
+- The mask uses `logit > 0` instead of `sigmoid(logit) > 0.5f`. They are the same test, and the logit
+  form avoids a rounding trap: a positive logit below ~1.2e-7 gives a sigmoid that rounds to exactly
+  `0.5f` in float, so `> 0.5f` would wrongly mark it as background. Checked on this slice: no logit
+  falls in that range.
+- Margin: the logit closest to 0 is **4.67e-3**, about 7x the largest Java–PyTorch diff (6.9e-4).
+  That margin is why the masks agree exactly.
+- Sigmoid is applied element-wise, per channel, not softmax: WT/TC/ET overlap (ET ⊂ TC ⊂ WT), so this is
+  multi-label segmentation and each channel gets its own yes/no.
+- Strict `>` matches the Python `to_mask`.
+- All inputs (`input.bin`, both reference logit files) are loaded before the session opens, so a
+  missing file fails before inference (a typo in the torch path was caught this way).
 
 ### Step 5 — Java loader
 - `TensorLoader.load(path)` reads little-endian float32 (`ByteOrder.LITTLE_ENDIAN` set before `asFloatBuffer()`).
