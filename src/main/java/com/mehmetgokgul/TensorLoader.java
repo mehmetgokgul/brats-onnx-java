@@ -11,11 +11,8 @@ public class TensorLoader {
     public static float[] load(String path) throws IOException {
 
         byte[] bytes = Files.readAllBytes(Path.of(path));
-
         FloatBuffer floatBuffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer();
-
         float[] floats = new float[floatBuffer.remaining()];
-
         floatBuffer.get(floats);
 
         return floats;
