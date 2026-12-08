@@ -19,6 +19,7 @@ public class Main {
 
     static void main() throws IOException, OrtException {
         float[] input = TensorLoader.load(INPUT_PATH);
+        float[] pythonRef = TensorLoader.load(ONNX_LOGIT_PATH);
         OrtEnvironment env = OrtEnvironment.getEnvironment();
         // Declared out here so it outlives the try. No `= null` needed: with no catch, reaching
         // past the try means the body ran and assigned it.
@@ -48,9 +49,7 @@ public class Main {
             logitBuffer.get(logitValues);
             System.out.println("Logits length: " + logitValues.length);
         }
-        // Same engine and version as the Python run, so these should match bit for bit.
-        float[] pythonRef = TensorLoader.load(ONNX_LOGIT_PATH);
-
+        // same ORT version as the Python run, so expect float noise at most
         System.out.println("Max diff= " + maxDiff(pythonRef, logitValues));
 
     }
@@ -60,29 +59,11 @@ public class Main {
             throw new IllegalArgumentException("Length mismatch:\nreference= " + reference.length
                     + "\nactual= " + actual.length);
         }
-        float maxDiff = 0f;
+        float largest = 0f;
         for (int i = 0; i < reference.length; i++) {
-            maxDiff = Math.max(maxDiff, Math.abs(reference[i] - actual[i]));
+            largest = Math.max(largest, Math.abs(reference[i] - actual[i]));
         }
-        return maxDiff;
+        return largest;
     }
-
-    /*public static void testLoad(float[] floats) {
-        System.out.println("The length: " + floats.length);
-        System.out.println("First 3 element: " + floats[0] + ", " + floats[1] + ", " + floats[2]);
-
-        float min = Float.MAX_VALUE;
-        float max = -Float.MAX_VALUE;
-        for (float v : floats) {
-            min = Math.min(min, v);
-            max = Math.max(max, v);
-        }
-        System.out.println("Min element: " + min + "\nMax element: " + max);
-
-        int n = 0, c = 2, h = 120, w = 120;
-        int index = ((n * 4 + c) * 240 + h) * 240 + w;   // = 2*57600 + 120*240 + 120
-        // NCHW 4D -> 1D index: index = n * (C * H * W) + c * (H * W) + h * W + w
-        System.out.println("Coordinate [0, 2, 120, 120]: " + floats[index]);              // 0.7319336
-    }*/
 }
 

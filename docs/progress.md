@@ -55,9 +55,11 @@ Phase 2 — Spring Boot REST service (starts after the core test is green): step
   native library. It is harmless; `--enable-native-access=ALL-UNNAMED` silences it.
 - Runtime output shape is `[1, 3, 240, 240]`, asserted against `OUTPUT_SHAPE` with `Arrays.equals`;
   logits length 172800.
-- **Java vs Python onnxruntime: max abs diff 0.0** — bit-exact, as expected from the same engine,
-  the same version and the same graph. This is the tight-tolerance check from the plan's first
-  JUnit assertion.
+- **Java vs Python onnxruntime: max abs diff 0.0** on this machine. Same engine, version and graph,
+  but that does not guarantee bit-exact results: ORT's CPU kernels pick the summation order by
+  instruction set (AVX2 / AVX-512) and thread count, and float addition is not associative. The
+  Python run was on Kaggle's CPU, so float noise around 1e-6 would also have been acceptable.
+  The JUnit check must use a tight tolerance, not equality.
 - `logitValues` is declared before the `try` and assigned inside it. No `= null` is needed: the
   `try` has no `catch`, so code after it is only reached when the body completed and assigned.
 - `Arrays.equals` is right for comparing two shapes but wrong for a length guard — on `float[]` it
