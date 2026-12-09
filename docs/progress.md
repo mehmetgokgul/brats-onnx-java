@@ -2,8 +2,16 @@
 
 ## Where we are
 
+- **Progress:** 8 of 12 phase-1 items (67%), 8 of 19 overall (42%). These count items, not effort:
+  phase 2 is a whole Spring Boot service, and step 18 (Docker) is optional. Update the two counts
+  whenever a row in the plan table flips to ✅.
 - **Done:** steps 1–8 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG).
 - **Next:** step 9 — split `Main` into classes (`TensorLoader`, `SegmentationModel`, `MaskWriter`).
+  `Main` is 146 lines and does four jobs: run the model, compare, threshold, write the PNG.
+  Two cleanups deliberately left for this step: replace the parallel `CHANNEL_NAMES` / `CHANNEL_COLORS`
+  arrays with an enum carrying both (its declaration order then states the draw order), and stop
+  repeating the same dimensions in `OUTPUT_SHAPE` and in `IMAGE_WIDTH` / `IMAGE_HEIGHT` /
+  `CHANNEL_NAMES.length`.
 
 ## Plan
 
