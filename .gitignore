@@ -6,10 +6,6 @@ target/
 out/
 
 ### IntelliJ IDEA ###
-.idea/modules.xml
-.idea/jarRepositories.xml
-.idea/compiler.xml
-.idea/libraries/
 *.iws
 *.iml
 *.ipr
@@ -42,4 +38,5 @@ build/
 notes/
 onnx-java-prompt.md
 __pycache__/
-.idea/vcs.xml
+.idea/
+

@@ -2,6 +2,42 @@
 
 > Work in progress. Full write-up comes in step 11. Status: [docs/progress.md](docs/progress.md).
 
+A brain-tumour segmentation U-Net (EfficientNet-B0 encoder) is trained in PyTorch on the BraTS 2021
+dataset, exported to ONNX, and run from Java with ONNX Runtime. The point of the project is the
+hand-off: the Java inference path has to reproduce the PyTorch output on a fixed reference slice
+before anything is built on top of it. Phase 2 wraps the verified inference path in a Spring Boot
+service. Current status and the step-by-step plan: [docs/progress.md](docs/progress.md).
+
+## Running it
+
+Requires JDK 25 (the entry point uses the instance main launch protocol) and Maven.
+
+```bash
+mvn compile
+mvn dependency:copy-dependencies -DoutputDirectory=target/deps
+
+# Run from the repository root: the paths in Main are relative to it.
+# Windows: use ';' as the classpath separator instead of ':'.
+java --enable-native-access=ALL-UNNAMED -cp "target/classes:target/deps/*" com.mehmetgokgul.Main
+```
+
+Expected output:
+
+```
+Output shape: [1, 3, 240, 240]
+Logits length: 172800
+Max diff vs Python ONNX= 0.0
+Max diff vs PyTorch= 6.904602E-4
+WT differ= 0 / 57600
+TC differ= 0 / 57600
+ET differ= 0 / 57600
+maskPng is written, the path: out/mask.png
+```
+
+The mask is written to `out/mask.png`: red WT, green TC, blue ET, drawn outer region first so the
+inner region wins where they overlap. `--enable-native-access=ALL-UNNAMED` only silences the JDK 25
+warning about ONNX Runtime's native calls; the run works without it.
+
 ## Reference test slice
 
 | Field | Value |
@@ -26,3 +62,32 @@ Criterion used instead:
 2. 0 mask pixels differ after sigmoid + 0.5 threshold
 
 `export/logits_onnx.bin` (Python onnxruntime output) is kept as a second reference for the Java test.
+
+## Data and model
+
+The reference tensors in `export/` (`input.bin`, `input.npy`, `mask_gt.npy`) are derived from one
+slice of the RSNA-ASNR-MICCAI BraTS 2021 dataset. That data is de-identified and published for
+non-commercial research use, and its terms ask that the three papers below be cited in any work that
+uses it:
+
+- B. H. Menze et al., "The Multimodal Brain Tumor Image Segmentation Benchmark (BRATS)",
+  *IEEE Transactions on Medical Imaging* 34(10):1993–2024, 2015.
+- S. Bakas et al., "Advancing The Cancer Genome Atlas glioma MRI collections with expert segmentation
+  labels and radiomic features", *Nature Scientific Data* 4:170117, 2017.
+- U. Baid et al., "The RSNA-ASNR-MICCAI BraTS 2021 Benchmark on Brain Tumor Segmentation and
+  Radiogenomic Classification", arXiv:2107.02314, 2021.
+
+The committed weights (`brats_unet_model_4channel.pth`, `export/unet.onnx`) were trained on that data
+and inherit the same non-commercial research restriction. The architecture comes from
+[segmentation-models-pytorch](https://github.com/qubvel-org/segmentation_models.pytorch) (MIT) with an
+ImageNet-pretrained EfficientNet-B0 encoder.
+
+This is a learning and portfolio project. It is not a medical device and must not be used for
+diagnosis or any clinical decision.
+
+## License
+
+The code in this repository (`src/`, `kaggle/`, `pom.xml`) is MIT licensed — see [LICENSE](LICENSE).
+
+The license does **not** cover the BraTS-derived tensors in `export/` or the trained weights; those
+stay under the BraTS terms described above.
