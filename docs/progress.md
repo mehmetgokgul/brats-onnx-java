@@ -6,12 +6,9 @@
   phase 2 is a whole Spring Boot service, and step 18 (Docker) is optional. Update the two counts
   whenever a row in the plan table flips to ✅.
 - **Done:** steps 1–8 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG).
-- **Next:** step 9 — split `Main` into classes (`TensorLoader`, `SegmentationModel`, `MaskWriter`).
-  `Main` is 146 lines and does four jobs: run the model, compare, threshold, write the PNG.
-  Two cleanups deliberately left for this step: replace the parallel `CHANNEL_NAMES` / `CHANNEL_COLORS`
-  arrays with an enum carrying both (its declaration order then states the draw order), and stop
-  repeating the same dimensions in `OUTPUT_SHAPE` and in `IMAGE_WIDTH` / `IMAGE_HEIGHT` /
-  `CHANNEL_NAMES.length`.
+- **In progress:** step 9 — the split itself is done and verified (see below). Two items left for
+  tomorrow: wrap `OrtException` in an unchecked `InferenceException` so `Main` stops carrying
+  `throws OrtException`, and a full review pass over the six classes.
 
 ## Plan
 
@@ -106,6 +103,39 @@ Phase 2 — Spring Boot REST service (starts after the core test is green): step
   covers almost all of TC and is drawn on top. Worth a note in the README so the image is not read
   as a missing channel.
 - `out/` is gitignored. For the README a copy of the PNG goes under `docs/`.
+
+### Step 9 — split into classes (in progress)
+- `Main` went from 146 lines doing four jobs to 48 lines that only wire the parts together.
+
+  | Class | Job |
+  |---|---|
+  | `SegmentationModel` | owns the ORT session, `float[] infer(float[])`, `AutoCloseable`; checks input length and output shape |
+  | `Logits` | `toMask`, `maxDiff`, `countDifferentPixels`, public so the step 10 test can call them |
+  | `MaskWriter` | mask to RGB PNG |
+  | `TumorChannel` | enum WT/TC/ET carrying its output index and colour |
+  | `TensorLoader` | unchanged |
+
+- **Done one class at a time, running the program after each extraction.** Behaviour is unchanged:
+  the eight console lines are identical and `out/mask.png` is byte-identical to the pre-refactor file
+  (checked with `cmp` after every step). `javac -Xlint:all` is warning-free.
+- **The channel index is written out per enum constant** (`WT(0, 0xFF0000)`) instead of being read from
+  `ordinal()`. Reordering the declarations then cannot silently shift every index, which would have
+  painted the PNG in the wrong colours and compared the wrong channels without any error.
+- **240 now appears once**, as `SegmentationModel.IMAGE_SIZE`; `INPUT_SHAPE`, `OUTPUT_SHAPE` and the
+  `imageWidth()` / `imageHeight()` / `pixelsPerChannel()` accessors all derive from it. The channel
+  count in `OUTPUT_SHAPE` comes from `TumorChannel.values().length`, not a literal 3.
+- **`outputShape()` returns `OUTPUT_SHAPE.clone()`.** `final` locks the reference, not the contents, so
+  handing out the array itself would let a caller modify the constant.
+- **Resource lifetime decides where a resource lives.** The session outlives a single call, so it is a
+  field closed by `close()`; the input tensor and the result live for one call, so they stay in
+  `infer`'s try-with-resources. Putting the session in that try would close it after the first
+  `infer` — harmless in this one-shot program, a bug on the second request in phase 2.
+- **`close()` narrows the throws clause** to `OrtException` instead of `AutoCloseable`'s `Exception`,
+  so callers do not have to handle exceptions that cannot happen.
+- **`close()` closes the session, not the environment.** `OrtEnvironment.getEnvironment()` returns one
+  shared instance per JVM; closing it would break any other session.
+- **Printing stayed in `Main`.** `SegmentationModel` will run inside a Spring service in phase 2, where
+  writing to the server console on every request would be an unwanted side effect.
 
 ### Step 5 — Java loader
 - `TensorLoader.load(path)` reads little-endian float32 (`ByteOrder.LITTLE_ENDIAN` set before `asFloatBuffer()`).
