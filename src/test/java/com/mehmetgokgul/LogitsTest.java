@@ -44,6 +44,16 @@ class LogitsTest {
     }
 
     @Test
+    void countDifferentPixelsRejectsAChannelOutsideTheArrays() {
+        boolean[] threeChannels = new boolean[3 * PIXELS_PER_CHANNEL];
+
+        IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
+                () -> Logits.countDifferentPixels(threeChannels, threeChannels, 3, PIXELS_PER_CHANNEL));
+
+        assertTrue(thrown.getMessage().contains("Channel 3"), thrown::getMessage);
+    }
+
+    @Test
     void maxDiffReturnsTheLargestAbsoluteDifference() {
         // The largest difference is negative before Math.abs, so dropping abs would return 1.
         assertEquals(3f, Logits.maxDiff(new float[]{1f, -5f}, new float[]{2f, -2f}));

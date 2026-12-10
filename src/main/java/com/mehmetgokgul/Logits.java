@@ -29,6 +29,13 @@ public final class Logits {
         // NCHW with N = 1: each channel is one contiguous block of pixelsPerChannel values.
         int start = channel * pixelsPerChannel;
         int end = start + pixelsPerChannel;
+        // Without this a channel past the last one reads out of bounds, or worse, a pixelsPerChannel
+        // that does not match the arrays silently compares part of the wrong channel.
+        if (channel < 0 || end > reference.length) {
+            throw new IllegalArgumentException("Channel " + channel + " covers [" + start + ", "
+                    + end + ") but the arrays hold " + reference.length + " values");
+        }
+
         int count = 0;
         for (int i = start; i < end; i++) {
             if (reference[i] != actual[i]) {

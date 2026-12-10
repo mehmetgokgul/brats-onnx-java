@@ -11,6 +11,7 @@ import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MaskWriterTest {
@@ -58,6 +59,22 @@ class MaskWriterTest {
                 WIDTH, HEIGHT, file.toString());
 
         assertTrue(Files.isRegularFile(file), () -> "no file at " + file);
+    }
+
+    @Test
+    void rejectsAMaskThatDoesNotCoverEveryChannel(@TempDir Path directory) {
+        // One channel short of what 3 channels of 4x2 need.
+        boolean[] tooShort = new boolean[PIXELS_PER_CHANNEL];
+        Path file = directory.resolve("mask.png");
+
+        IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
+                () -> MaskWriter.write(tooShort, WIDTH, HEIGHT, file.toString()));
+
+        assertAll(
+                () -> assertTrue(thrown.getMessage().contains("24"), thrown::getMessage),
+                () -> assertTrue(thrown.getMessage().contains("8"), thrown::getMessage),
+                // Nothing is written when the input is rejected.
+                () -> assertTrue(Files.notExists(file), () -> "wrote " + file));
     }
 
     // NCHW with N = 1, spelled out here instead of calling into the main code, so the test does not
