@@ -7,7 +7,11 @@ import java.nio.FloatBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-public class TensorLoader {
+public final class TensorLoader {
+
+    private TensorLoader() {
+    }
+
     public static float[] load(String path) throws IOException {
 
         byte[] bytes = Files.readAllBytes(Path.of(path));
