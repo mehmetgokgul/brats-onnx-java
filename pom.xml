@@ -9,8 +9,10 @@
     <version>1.0-SNAPSHOT</version>
 
     <properties>
-        <maven.compiler.source>25</maven.compiler.source>
-        <maven.compiler.target>25</maven.compiler.target>
+        <!-- release, not source/target: source/target set the language level and the bytecode
+             version but still compile against this JDK's API, so building on a newer JDK can link
+             to a method that does not exist on 25 and fail at runtime instead of at compile time. -->
+        <maven.compiler.release>25</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
