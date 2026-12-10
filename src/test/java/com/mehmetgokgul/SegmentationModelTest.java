@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -30,6 +31,16 @@ class SegmentationModelTest {
 
     // The project's written acceptance criterion. Observed on this slice: 6.904602e-4.
     private static final float TORCH_TOLERANCE = 1e-3f;
+
+    // Absolute counts measured on the Python side (docs/progress.md, step 8). The mask comparison
+    // below only shows that Java and PyTorch agree, so it would stay green if toMask inverted the
+    // threshold for both; these numbers would not. They hold for the Java logits as well because
+    // the logit closest to 0 on this slice is 4.67e-3, about 7x the largest Java-PyTorch
+    // difference, so no pixel can cross the threshold.
+    private static final Map<TumorChannel, Integer> PREDICTED_PIXELS = Map.of(
+            TumorChannel.WT, 2117,
+            TumorChannel.TC, 401,
+            TumorChannel.ET, 397);
 
     private static float[] javaLogits, pythonRef, torchRef;
 
@@ -93,6 +104,30 @@ class SegmentationModelTest {
 
         // assertAll runs every check even after one fails, so the report shows whether one channel
         // or all three went wrong.
+        assertAll(checks);
+    }
+    @Test
+    void predictedPixelCountsMatchThePythonMeasurement() {
+        boolean[] javaMask = Logits.toMask(javaLogits);
+        int pixelsPerChannel = SegmentationModel.pixelsPerChannel();
+
+        List<Executable> checks = new ArrayList<>();
+        for (TumorChannel channel : TumorChannel.values()) {
+            // Counted here rather than through a production helper, so a wrong index formula in the
+            // main code cannot hide behind the same formula in the test.
+            int start = channel.index() * pixelsPerChannel;
+            int painted = 0;
+            for (int i = start; i < start + pixelsPerChannel; i++) {
+                if (javaMask[i]) {
+                    painted++;
+                }
+            }
+
+            int measured = painted;
+            checks.add(() -> assertEquals(PREDICTED_PIXELS.get(channel), measured,
+                    channel + " predicted pixel count"));
+        }
+
         assertAll(checks);
     }
 }
