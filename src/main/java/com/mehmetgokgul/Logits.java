@@ -40,7 +40,7 @@ public final class Logits {
 
     private static void requireSameLength(int referenceLength, int actualLength) {
         if (referenceLength != actualLength) {
-            throw new IllegalArgumentException("Length mismatch:" +
+            throw new IllegalArgumentException("Length mismatch: " +
                     referenceLength + " != " + actualLength);
         }
     }
