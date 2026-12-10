@@ -3,8 +3,6 @@ package com.mehmetgokgul;
 import java.io.IOException;
 import java.util.Arrays;
 
-import ai.onnxruntime.OrtException;
-
 public class Main {
 
     private static final String MODEL_PATH = "export/unet.onnx";
@@ -14,7 +12,7 @@ public class Main {
 
     private static final String OUT_PATH = "out/mask.png";
 
-    static void main() throws IOException, OrtException {
+    static void main() throws IOException {
         float[] input = TensorLoader.load(INPUT_PATH);
         float[] pythonRef = TensorLoader.load(ONNX_LOGIT_PATH);
         float[] torchRef = TensorLoader.load(TORCH_LOGIT_PATH);

@@ -10,11 +10,12 @@ service. Current status and the step-by-step plan: [docs/progress.md](docs/progr
 
 ## Running it
 
-Requires JDK 25 (the entry point uses the instance main launch protocol) and Maven.
+Requires JDK 25 (the entry point uses the instance main launch protocol). Maven comes from the
+wrapper, so there is nothing else to install. On Windows call it as `mvnw.cmd` instead of `./mvnw`.
 
 ```bash
-mvn compile
-mvn dependency:copy-dependencies -DoutputDirectory=target/deps
+./mvnw compile
+./mvnw dependency:copy-dependencies -DoutputDirectory=target/deps
 
 # Run from the repository root: the paths in Main are relative to it.
 # Windows: use ';' as the classpath separator instead of ':'.

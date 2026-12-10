@@ -1,3 +1,10 @@
+# Normalise every text file to LF in the repository.
+* text=auto eol=lf
+
+# Windows batch files need CRLF: cmd.exe mishandles LF-only labels and goto.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
 *.bin binary
 *.npy binary
 *.onnx binary

@@ -2,13 +2,11 @@
 
 ## Where we are
 
-- **Progress:** 8 of 12 phase-1 items (67%), 8 of 19 overall (42%). These count items, not effort:
+- **Progress:** 9 of 12 phase-1 items (75%), 9 of 19 overall (47%). These count items, not effort:
   phase 2 is a whole Spring Boot service, and step 18 (Docker) is optional. Update the two counts
   whenever a row in the plan table flips to ✅.
-- **Done:** steps 1–8 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG).
-- **In progress:** step 9 — the split itself is done and verified (see below). Two items left for
-  tomorrow: wrap `OrtException` in an unchecked `InferenceException` so `Main` stops carrying
-  `throws OrtException`, and a full review pass over the six classes.
+- **Done:** steps 1–9 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG, split into classes).
+- **Next:** step 10 — the JUnit 5 test.
 
 ## Plan
 
@@ -24,7 +22,7 @@ Phase 1 — core (Java + ONNX Runtime, no Spring)
 | 6   | Run the model with `OrtSession`, check output shape from the tensor    | ✅      |
 | 7   | Sigmoid + 0.5 threshold, max abs diff vs Python                        | ✅      |
 | 8   | Write the 3-channel mask as PNG (WT red, TC green, ET blue)            | ✅      |
-| 9   | Split into classes (`TensorLoader`, `SegmentationModel`, `MaskWriter`) | ⏳      |
+| 9   | Split into classes (`TensorLoader`, `SegmentationModel`, `MaskWriter`) | ✅      |
 | 10  | JUnit 5 test (two checks, see below)                                   |        |
 | —   | Extra measurement: Dice on tumor-only slices vs all slices             |        |
 | 11  | README                                                                 |        |
@@ -104,7 +102,7 @@ Phase 2 — Spring Boot REST service (starts after the core test is green): step
   as a missing channel.
 - `out/` is gitignored. For the README a copy of the PNG goes under `docs/`.
 
-### Step 9 — split into classes (in progress)
+### Step 9 — split into classes
 - `Main` went from 146 lines doing four jobs to 48 lines that only wire the parts together.
 
   | Class | Job |
@@ -136,6 +134,31 @@ Phase 2 — Spring Boot REST service (starts after the core test is green): step
   shared instance per JVM; closing it would break any other session.
 - **Printing stayed in `Main`.** `SegmentationModel` will run inside a Spring service in phase 2, where
   writing to the server console on every request would be an unwanted side effect.
+- **`OrtException` no longer leaves this class.** It is checked, so it was part of every signature
+  above it: `Main` carried `throws OrtException` without using ONNX Runtime at all. A domain
+  exception extending `RuntimeException` wraps it at the one boundary that owns the engine.
+  `grep -rn OrtException src/` now hits only `SegmentationModel.java`. In phase 2 the Spring
+  controller stays free of it too, and swapping the engine would not change a single caller.
+- **The cause is always passed through.** Dropping it would leave "inference failed" with no ORT
+  error code. Verified with a missing model path: `InferenceException: Could not load the ONNX
+  model from ...` with `Caused by: ai.onnxruntime.OrtException: Error code - ORT_NO_SUCHFILE`.
+- **Wrapping in the constructor must not use try-with-resources.** The first attempt did, and the
+  empty block closed the session on exit, so `infer()` would have failed on a closed session —
+  code that compiles and passes no check. The session outlives the call, so it is a field closed
+  by `close()`; only `infer`'s tensors belong in try-with-resources.
+- **`close()` wraps too**, so it declares no checked exception and the caller's try-with-resources
+  has nothing to handle. In `infer`, the single `catch (OrtException)` covers both the body and the
+  automatic `close()` of the two resources.
+- **`InferenceException` carries a `serialVersionUID`.** `Throwable` is `Serializable`, so every
+  exception class inherits that contract and javac's `[serial]` check. The class is never
+  serialized; the field pins the id so `-Xlint:all` stays clean rather than being suppressed.
+- **The trade-off of unchecked:** the compiler no longer tells a caller this can fail. The class
+  name and a javadoc line are the only warning. In phase 2 an `@ExceptionHandler` maps it to 500,
+  logging the cause and returning a generic message so no engine detail reaches the client.
+- **The build no longer assumes a Maven install.** `mvnw` / `mvnw.cmd` plus
+  `.mvn/wrapper/maven-wrapper.properties` are committed; `distributionType=only-script` means no
+  jar enters the repo. A clone needs a JDK and nothing else. `.gitattributes` normalises text files
+  to LF (`.cmd` and `.bat` stay CRLF, which cmd.exe needs), so mixed endings stop showing up in diffs.
 
 ### Step 5 — Java loader
 - `TensorLoader.load(path)` reads little-endian float32 (`ByteOrder.LITTLE_ENDIAN` set before `asFloatBuffer()`).
