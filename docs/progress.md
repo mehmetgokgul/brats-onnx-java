@@ -52,6 +52,9 @@ Phase 2 — Spring Boot REST service (the core test is green, so this is next af
 - `OnnxTensor.createTensor(env, FloatBuffer.wrap(floats), new long[]{1,4,240,240})` succeeds, so the
   element count (230400) agrees with the declared shape. `FloatBuffer.wrap` avoids copying the 900 KB input.
 - `session.run(Map.of("image", tensor))` returns 1 output.
+- `createTensor` enforces the element count exactly, so there is no silent truncation and no length
+  check of its own is needed: 460800 elements give `OrtException: Shape [1,4,240,240], requires 230400
+  elements but the buffer has 460800`, and 230399 fails the same way. Measured on onnxruntime 1.32.0.
 - `OrtSession`, `OnnxTensor` and `OrtSession.Result` all hold native memory and must be closed;
   tensors inside a `Result` are closed with it, so the output tensor needs no separate `close()`.
 - Java 25 prints a `java.lang.System::load has been called` restricted-method warning for the ORT
@@ -107,7 +110,7 @@ Phase 2 — Spring Boot REST service (the core test is green, so this is next af
 
   | Class | Job |
   |---|---|
-  | `SegmentationModel` | owns the ORT session, `float[] infer(float[])`, `AutoCloseable`; checks input length and output shape |
+  | `SegmentationModel` | owns the ORT session, `float[] infer(float[])`, `AutoCloseable`; asserts the output shape (the input element count is enforced by `OnnxTensor.createTensor`, not by this class) |
   | `Logits` | `toMask`, `maxDiff`, `countDifferentPixels`, public so the step 10 test can call them |
   | `MaskWriter` | mask to RGB PNG |
   | `TumorChannel` | enum WT/TC/ET carrying its output index and colour |
