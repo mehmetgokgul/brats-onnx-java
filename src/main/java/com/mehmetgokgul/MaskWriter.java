@@ -21,9 +21,9 @@ public final class MaskWriter {
 
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
         int pixelsPerChannel = width * height;
-        // Drawn in TumorChannel declaration order, outer region first (WT, TC, ET): setRGB replaces
-        // a pixel, so the inner region wins where they overlap.
-        for (TumorChannel channel : TumorChannel.values()) {
+        // Outer region first (WT, TC, ET): setRGB replaces a pixel, so the inner region wins where
+        // they overlap. The order comes from inPaintOrder(), not from the declaration order.
+        for (TumorChannel channel : TumorChannel.inPaintOrder()) {
             for (int row = 0; row < height; row++) {
                 for (int col = 0; col < width; col++) {
                     int index = channel.index() * pixelsPerChannel + row * width + col;
