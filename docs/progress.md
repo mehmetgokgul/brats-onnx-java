@@ -152,6 +152,9 @@ Phase 2 — Spring Boot REST service (starts after the core test is green): step
 - **`InferenceException` carries a `serialVersionUID`.** `Throwable` is `Serializable`, so every
   exception class inherits that contract and javac's `[serial]` check. The class is never
   serialized; the field pins the id so `-Xlint:all` stays clean rather than being suppressed.
+- **`-Xlint:all` moved into `pom.xml`.** It was a habit, run by hand, so the warning-free claim held
+  only as long as the habit did; `maven-compiler-plugin` now passes it on every `./mvnw compile`.
+  No `failOnWarning`: in phase 2 a warning in generated code must not be able to break the build.
 - **The trade-off of unchecked:** the compiler no longer tells a caller this can fail. The class
   name and a javadoc line are the only warning. In phase 2 an `@ExceptionHandler` maps it to 500,
   logging the cause and returning a generic message so no engine detail reaches the client.
