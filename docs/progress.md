@@ -2,11 +2,11 @@
 
 ## Where we are
 
-- **Progress:** 9 of 12 phase-1 items (75%), 9 of 19 overall (47%). These count items, not effort:
+- **Progress:** 10 of 12 phase-1 items (83%), 10 of 19 overall (53%). These count items, not effort:
   phase 2 is a whole Spring Boot service, and step 18 (Docker) is optional. Update the two counts
   whenever a row in the plan table flips to ✅.
-- **Done:** steps 1–9 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG, split into classes).
-- **Next:** step 10 — the JUnit 5 test.
+- **Done:** steps 1–10 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG, split into classes, JUnit 5 test).
+- **Next:** step 11 — the README.
 
 ## Plan
 
@@ -23,11 +23,11 @@ Phase 1 — core (Java + ONNX Runtime, no Spring)
 | 7   | Sigmoid + 0.5 threshold, max abs diff vs Python                        | ✅      |
 | 8   | Write the 3-channel mask as PNG (WT red, TC green, ET blue)            | ✅      |
 | 9   | Split into classes (`TensorLoader`, `SegmentationModel`, `MaskWriter`) | ✅      |
-| 10  | JUnit 5 test (two checks, see below)                                   |        |
+| 10  | JUnit 5 test (three checks, see below)                                 | ✅      |
 | —   | Extra measurement: Dice on tumor-only slices vs all slices             |        |
 | 11  | README                                                                 |        |
 
-Phase 2 — Spring Boot REST service (starts after the core test is green): steps 12–17, Docker optional (18).
+Phase 2 — Spring Boot REST service (the core test is green, so this is next after the README): steps 12–17, Docker optional (18).
 
 ## Results so far
 
@@ -163,6 +163,46 @@ Phase 2 — Spring Boot REST service (starts after the core test is green): step
   jar enters the repo. A clone needs a JDK and nothing else. `.gitattributes` normalises text files
   to LF (`.cmd` and `.bat` stay CRLF, which cmd.exe needs), so mixed endings stop showing up in diffs.
 
+### Step 10 — the JUnit 5 test
+- `junit-bom` 6.1.3 imported in `dependencyManagement`, then `junit-jupiter` in test scope with no
+  version of its own. `junit-jupiter` is an aggregator: it pulls `-api`, `-engine`, `-params` and the
+  `junit-platform-*` artifacts, whose versions have to agree, and the BOM pins one set.
+- `maven-surefire-plugin` 3.6.1 pinned. Surefire was not in the pom at all before this, so
+  `./mvnw test` ran nothing and said so only in passing.
+- Surefire's default include patterns are `*Test`, `Test*`, `*Tests`, `*TestCase`. A class named
+  outside them never runs and the build still goes green — the exact failure this step exists to
+  rule out, so the summary line (`Tests run: 3`) is part of the check, not decoration.
+- **The model is opened, used and closed inside `@BeforeAll`.** `infer` returns a plain `float[]`
+  that outlives the session, so all three tests compare one precomputed array. Nothing stays open
+  between tests, which is why there is no `@AfterAll` and no null guard for a half-built field.
+- `@BeforeAll` has to be `static`: JUnit's default `PER_METHOD` lifecycle builds a new test instance
+  for every `@Test`, after `@BeforeAll` has already run, so there is no instance to write to.
+  `@TestInstance(PER_CLASS)` lifts that restriction; not used here.
+- All four paths are checked with `Files.isRegularFile` before the session opens. `exists` would
+  pass for a directory of the same name and then fail inside `readAllBytes`.
+- A missing file calls `fail(...)`, not `Assumptions.assumeTrue`. A skipped test leaves the build
+  green, which would report success when nothing had been verified.
+- The message carries `toAbsolutePath()`, because the four constants are relative to the working
+  directory and a relative path does not say where the test actually looked. Verified by pointing one
+  constant at `logits_torch_typo.bin`:
+  `Reference file is missing: ...\export\logits_torch_typo.bin`, located as
+  `runInferenceOnce:47->requireFile:67`, with `Tests run: 1, Errors: 1` — the three tests never ran.
+  That single class-level error is why the check belongs in `@BeforeAll` and not in a test of its own.
+- Tolerances: **1e-5** against `export/logits_onnx.bin`, **1e-3** against `export/logits_torch.bin`.
+  Not equality against the Python ONNX run even though the measured difference is 0.0 on this
+  machine: ORT's CPU kernels choose the summation order by instruction set and thread count, so
+  about 1e-6 is legitimate on other hardware.
+- The mask check loops over `TumorChannel.values()` rather than naming WT/TC/ET, so a fourth channel
+  could not be added without being checked, and wraps the three assertions in `assertAll`. A plain
+  chain would stop at WT and never say whether the problem was one channel or all three.
+- `assertTrue` is given the `Supplier<String>` message form: the string is built only on failure, and
+  a bare `assertTrue` reports `expected: <true> but was: <false>` with no measured value.
+- **Verified red as well as green.** `TORCH_TOLERANCE = 1e-9f` produced
+  `max |Java - PyTorch| = 6.904602E-4, tolerance 1.0E-9`; reverted afterwards. A test never seen
+  failing has not been shown to test anything.
+- Result: `Tests run: 3, Failures: 0, Errors: 0, Skipped: 0`, and `-Xlint:all` stays clean for
+  `src/test/java` too, since the compiler plugin's `compilerArgs` apply to `testCompile` as well.
+
 ### Step 5 — Java loader
 - `TensorLoader.load(path)` reads little-endian float32 (`ByteOrder.LITTLE_ENDIAN` set before `asFloatBuffer()`).
 - Verified against Python values: length 230400, first 3 = -1.1757812, min -1.2578125, max 4.1054688, `[0,2,120,120]` = 0.7319336.
@@ -170,9 +210,6 @@ Phase 2 — Spring Boot REST service (starts after the core test is green): step
 ## Decisions for later steps
 
 - Java reads the output shape from the result tensor and asserts `(1, 3, 240, 240)`; no hard-coded shape.
-- JUnit test makes two separate checks:
-  1. Java vs Python-ONNX (`export/logits_onnx.bin`) — tight tolerance (same engine, same version).
-  2. Java vs PyTorch (`export/logits_torch.bin`) — max abs diff < 1e-3 and 0 mask pixels differ.
 - Java onnxruntime version = Python onnxruntime version (1.32.0).
 - PNG colors follow the original project: WT red, TC green, ET blue; draw WT → TC → ET (ET ⊂ TC ⊂ WT).
 - Extra Dice measurement: three columns — all slices (must reproduce 0.8980 / 0.9363 / 0.9290),
