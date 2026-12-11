@@ -1,35 +1,75 @@
-# BraTS U-Net (EfficientNet-B0) — ONNX + Java
+# 🧠 BraTS U-Net (EfficientNet-B0) — ONNX + Java
 
-A brain-tumour segmentation U-Net with an EfficientNet-B0 encoder is trained in PyTorch on the
-BraTS 2021 dataset, exported to ONNX, and run from Java with ONNX Runtime.
+**A brain-tumour segmentation model trained in PyTorch, exported to ONNX, and proven to produce the same output from Java — measured against the PyTorch reference before anything is built on top of it.**
 
-The point of the project is the hand-off, not the model. A model that scores well in a notebook has
-not been delivered; it has to produce the same numbers from the runtime that will actually serve it.
-So the Java path is held to a measured criterion against the PyTorch output on a fixed reference
+[![Java](https://img.shields.io/badge/Java-25-ED8B00?logo=openjdk&logoColor=white)](https://openjdk.org)
+[![ONNX Runtime](https://img.shields.io/badge/ONNX%20Runtime-1.32.0-005CED?logo=onnx&logoColor=white)](https://onnxruntime.ai)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.8.0-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org)
+[![JUnit](https://img.shields.io/badge/JUnit-6.1.3-25A162?logo=junit5&logoColor=white)](https://junit.org)
+[![Maven](https://img.shields.io/badge/Maven-wrapper-C71A36?logo=apachemaven&logoColor=white)](https://maven.apache.org)
+[![Tests](https://img.shields.io/badge/tests-12%20passing-brightgreen)](#what-the-tests-actually-prove)
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+---
+
+## What this is
+
+A U-Net with an EfficientNet-B0 encoder, trained on BraTS 2021, then taken out of the notebook and
+run from Java with ONNX Runtime. The point of the project is the hand-off, not the model: a model
+that scores well in a notebook has not been delivered until the runtime that will actually serve it
+produces the same numbers.
+
+So the Java path is held to a measured criterion against the PyTorch output on one fixed reference
 slice, and nothing is built on top of it until that criterion is met from Java.
+
+```mermaid
+flowchart LR
+    A[PyTorch U-Net<br/><i>EfficientNet-B0 encoder</i>] -->|torch.onnx.export · opset 17| B[export/unet.onnx]
+    B --> C[Java · ONNX Runtime 1.32.0<br/><i>SegmentationModel.infer</i>]
+    C --> D[/out/mask.png<br/>WT · TC · ET/]
+
+    A -.-> T[(export/logits_torch.bin)]
+    B -.-> O[(export/logits_onnx.bin)]
+    T -.->|max abs diff 6.904602e-4<br/>0 of 57600 mask px differ| C
+    O -.->|max abs diff 0.0| C
+
+    style A fill:#2b2b2b,stroke:#888,color:#fff
+    style D fill:#EE4C2C,stroke:#EE4C2C,color:#fff
+```
 
 The phase 1 inference path is done and under test; one extra Dice measurement is still outstanding
 (see [Still open](#still-open)). Phase 2 wraps the verified path in a Spring Boot service.
-Step-by-step status, measurements and reasoning: [docs/progress.md](docs/progress.md).
+Step-by-step status, measurements and reasoning: [`docs/progress.md`](docs/progress.md).
 
-## Result
+## See it work
 
 | Comparison | Measured | Criterion |
 |---|---|---|
-| Java vs PyTorch, max abs logit difference | 6.904602e-4 | < 1e-3 |
-| Java vs PyTorch, differing mask pixels | 0 of 57600 in each of WT, TC, ET | 0 |
-| Java vs Python onnxruntime, max abs logit difference | 0.0 on this machine | < 1e-5 |
-| Predicted pixels (WT / TC / ET) | 2117 / 401 / 397 | matches the Python measurement |
+| Java vs PyTorch, max abs logit difference | **6.904602e-4** | < 1e-3 |
+| Java vs PyTorch, differing mask pixels | **0 of 57600** in each of WT, TC, ET | 0 |
+| Java vs Python onnxruntime, max abs logit difference | **0.0** on this machine | < 1e-5 |
+| Predicted pixels (WT / TC / ET) | **2117 / 401 / 397** | matches the Python measurement |
+
+<img src="docs/mask.png" width="240" alt="Predicted mask on the reference slice">
+
+240x240, WT red, TC green, ET blue, painted outer region first so the inner region wins where they
+overlap. **Green is almost invisible, and that is correct** — TC is 401 px and ET is 397 px, so ET
+covers nearly all of TC and is drawn on top of it.
 
 The Java–Python figure is 0.0 here but is not asserted as equality: ONNX Runtime's CPU kernels pick
 the summation order by instruction set and thread count, and float addition is not associative, so a
 difference around 1e-6 is legitimate on other hardware.
 
-![Predicted mask on the reference slice](docs/mask.png)
-
-The mask is 240x240: WT red, TC green, ET blue, painted outer region first so the inner region wins
-where they overlap. **Green is almost invisible, and that is correct** — TC is 401 px and ET is
-397 px, so ET covers nearly all of TC and is drawn on top of it.
+```
+Output shape: [1, 3, 240, 240]
+Logits length: 172800
+Max diff vs Python ONNX= 0.0
+Max diff vs PyTorch= 6.904602E-4
+WT differ= 0 / 57600
+TC differ= 0 / 57600
+ET differ= 0 / 57600
+maskPng is written, the path: out/mask.png
+```
 
 ## Running it
 
@@ -52,17 +92,6 @@ To run the program itself and write the PNG:
 # Run from the repository root: the paths in Main are relative to it.
 # Windows: use ';' as the classpath separator instead of ':'.
 java --enable-native-access=ALL-UNNAMED -cp "target/classes:target/deps/*" com.mehmetgokgul.Main
-```
-
-```
-Output shape: [1, 3, 240, 240]
-Logits length: 172800
-Max diff vs Python ONNX= 0.0
-Max diff vs PyTorch= 6.904602E-4
-WT differ= 0 / 57600
-TC differ= 0 / 57600
-ET differ= 0 / 57600
-maskPng is written, the path: out/mask.png
 ```
 
 `--enable-native-access=ALL-UNNAMED` only silences the JDK 25 warning about ONNX Runtime's native
@@ -88,31 +117,6 @@ training.
 
 Generated by [`kaggle/01_prepare_slice.py`](kaggle/01_prepare_slice.py) with smp 0.5.0 on CPU.
 
-## Acceptance criterion, and why the obvious one failed
-
-The first criterion tried was `atol=1e-4` on the logits. It failed, and the failure turned out to be
-float32 accumulation noise rather than a conversion error:
-
-- the difference is spread over 18% of all elements, with a median of 3.9e-5
-- the largest difference sits at a logit of -23, so it is 3e-5 in relative terms
-- it is still 3.8e-4 with every onnxruntime graph optimisation disabled, because the two engines sum
-  convolutions in a different order
-
-So the criterion was set from the measurement instead:
-
-1. max abs logit difference < 1e-3
-2. 0 mask pixels differ after thresholding
-
-Both hold from Java. The masks agree exactly because of margin, not luck: the logit closest to zero
-on this slice is 4.67e-3, about seven times the largest Java–PyTorch difference, so no pixel can
-cross the threshold.
-
-The mask uses `logit > 0` rather than `sigmoid(logit) > 0.5f`. They are the same test, and the logit
-form avoids a rounding trap — a positive logit below about 1.2e-7 gives a sigmoid that rounds to
-exactly `0.5f` in float, so `> 0.5f` would mark it as background. Sigmoid is applied per channel, not
-as a softmax: WT, TC and ET nest (ET ⊂ TC ⊂ WT), so this is multi-label segmentation and each channel
-gets its own yes or no.
-
 ## Code
 
 | Class | Job |
@@ -125,12 +129,8 @@ gets its own yes or no.
 | `InferenceException` | unchecked wrapper so `OrtException` stops at the one class that owns the engine |
 | `Main` | wiring and printing only |
 
-Two decisions worth naming. The ONNX export left the output dims dynamic (`[?, 3, ?, ?]`), so the
-shape is read from the result tensor at runtime and compared against `(1, 3, 240, 240)` rather than
-assumed. And `TumorChannel` carries its output index and its paint order as separate explicit fields:
-the index is the channel order fixed by the export, the paint order is the nesting, and they coincide
-only by accident — deriving either one from the declaration order would let a reordering of the
-constants change the output silently.
+The ONNX export left the output dims dynamic (`[?, 3, ?, ?]`), so the shape is read from the result
+tensor at runtime and compared against `(1, 3, 240, 240)` rather than assumed.
 
 ## What the tests actually prove
 
@@ -149,13 +149,66 @@ only ever been green has not been shown to test anything:
 | tolerance against PyTorch set to 1e-9 | `javaLogitsMatchPyTorchWithinTheAcceptanceCriterion` |
 | a reference `.bin` path pointed at a missing file | the `@BeforeAll` file check, with the absolute path |
 
-The mask comparison alone was not enough. Both sides ran through the same `toMask`, so inverting the
-threshold flipped the Java and the PyTorch mask together, left 0 differing pixels and stayed green.
-The absolute pixel counts — measured on the Python side, not derived from this code — are what make
-that mutation fail.
+## Project structure
 
-The `MaskWriter` test uses a 4x2 mask rather than the real 240x240, deliberately: on a square image a
-transposed `setRGB` produces a rotated picture without throwing, so only the eye would catch it.
+```
+src/main/java/com/mehmetgokgul/
+├── Main.java                      wiring and printing only
+├── SegmentationModel.java         ORT session · infer(float[]) · AutoCloseable
+├── Logits.java                    toMask · maxDiff · countDifferentPixels
+├── MaskWriter.java                thresholded mask to RGB PNG
+├── TumorChannel.java              output index · colour · paint order
+├── TensorLoader.java              little-endian float32 .bin into float[]
+└── InferenceException.java        unchecked wrapper for OrtException
+src/test/java/com/mehmetgokgul/    LogitsTest · MaskWriterTest · SegmentationModelTest
+kaggle/
+├── 01_prepare_slice.py            reference slice + PyTorch logits (step 1)
+└── 02_export_and_verify_onnx.py   ONNX export + verification (steps 2-3)
+export/                            unet.onnx · input.bin · logits_torch.bin · logits_onnx.bin · meta.json
+docs/progress.md                   step-by-step log: measurements, decisions, dead ends
+```
+
+## Tech stack
+
+| Layer | Choice |
+|---|---|
+| Architecture | U-Net with an ImageNet-pretrained EfficientNet-B0 encoder, [segmentation-models-pytorch](https://github.com/qubvel-org/segmentation_models.pytorch) 0.5.0 |
+| Training | PyTorch 2.8.0 |
+| Export | ONNX opset 17, torch 2.11.0 on CPU, Python 3.13 |
+| Inference | Java 25 + onnxruntime 1.32.0 — the same version as the Python side, so both run the same engine on the same graph |
+| Build | Maven wrapper, `maven.compiler.release` 25, `-Xlint:all` passed from the build |
+| Tests | JUnit 6.1.3, maven-surefire-plugin 3.6.1 |
+| Output | `javax.imageio` PNG |
+
+## Engineering notes worth reading
+
+Four decisions that shaped the project. Full measurements and the dead ends behind each are in
+[`docs/progress.md`](docs/progress.md).
+
+- **The acceptance criterion is measured, not assumed.** The obvious `atol=1e-4` failed, and the
+  failure turned out to be float32 accumulation noise rather than a conversion error: spread over 18%
+  of all elements, median 3.9e-5, largest at a logit of -23 (3e-5 in relative terms), and still
+  3.8e-4 with every onnxruntime graph optimisation disabled, because the two engines sum convolutions
+  in a different order. The criterion was then set from the measurement — max abs difference < 1e-3
+  **and** 0 differing mask pixels. The masks agree exactly because of margin, not luck: the logit
+  closest to zero on this slice is 4.67e-3, about seven times the largest Java–PyTorch difference.
+- **`logit > 0`, not `sigmoid(logit) > 0.5f`.** The same test mathematically, but the logit form
+  avoids a rounding trap — a positive logit below about 1.2e-7 gives a sigmoid that rounds to exactly
+  `0.5f` in float, so `> 0.5f` would mark it as background. Sigmoid is applied per channel rather
+  than as a softmax: WT, TC and ET nest (ET ⊂ TC ⊂ WT), so this is multi-label segmentation and each
+  channel gets its own yes or no.
+- **Paint order is its own field, not the declaration order.** `TumorChannel` already wrote out each
+  channel's output index per constant, which reads as a promise that the order of the constants does
+  not matter — but `MaskWriter` iterated `values()`. Declaring ET first kept every index correct and
+  painted WT over ET, turning the whole tumour red with nothing to catch it. The index is the channel
+  order fixed by the export and the paint order is the nesting; they coincide only by accident, so
+  ordering by `index()` would have hidden the coupling rather than removed it.
+- **The mask test needed an absolute number.** Comparing the Java mask to the PyTorch mask was a
+  tautology: both sides ran through the same `toMask`, so inverting the threshold flipped them
+  together, left 0 differing pixels and stayed green. The predicted pixel counts — measured on the
+  Python side, not derived from this code — are what make that mutation fail. For the same reason the
+  `MaskWriter` test uses a 4x2 mask rather than the real 240x240: on a square image a transposed
+  `setRGB` produces a rotated picture without throwing, so only the eye would catch it.
 
 ## Still open
 
@@ -163,16 +216,9 @@ transposed `setRGB` produces a rotated picture without throwing, so only the eye
   0.9290), tumour-only slices, and per-channel on slices where that channel's ground truth is
   non-empty. The all-slices figures are inflated by empty slices scoring 1.
 - Phase 2: the Spring Boot REST service around the verified path.
-- Two known limitations are recorded in [docs/progress.md](docs/progress.md): `TensorLoader` silently
-  drops a trailing partial float on a file whose size is not a multiple of 4, and the surefire
-  `argLine` will need `@{argLine}` once JaCoCo is added for coverage.
-
-## Versions
-
-Java onnxruntime 1.32.0 matches the Python onnxruntime 1.32.0 used for the export, so both sides run
-the same engine on the same graph. ONNX opset 17. Training used smp 0.5.0 with torch 2.8.0; the
-export session ran torch 2.11.0 on CPU with Python 3.13. Tests use JUnit 6.1.3 with
-maven-surefire-plugin 3.6.1, and the build compiles with `maven.compiler.release` 25.
+- Two known limitations are recorded in [`docs/progress.md`](docs/progress.md): `TensorLoader`
+  silently drops a trailing partial float on a file whose size is not a multiple of 4, and the
+  surefire `argLine` will need `@{argLine}` once JaCoCo is added for coverage.
 
 ## Data and model
 

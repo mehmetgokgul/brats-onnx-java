@@ -107,7 +107,7 @@ Phase 2 — Spring Boot REST service (the core test is green, so this is next af
 - `out/` is gitignored. For the README a copy of the PNG goes under `docs/`.
 
 ### Step 9 — split into classes
-- `Main` went from 146 lines doing four jobs to 48 lines that only wire the parts together.
+- `Main` went from 146 lines doing four jobs to 46 lines that only wire the parts together.
 
   | Class | Job |
   |---|---|
