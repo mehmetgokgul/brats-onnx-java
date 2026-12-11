@@ -20,6 +20,7 @@
 import os
 import glob
 import json
+import math
 import random
 import numpy as np
 import scipy
@@ -101,6 +102,13 @@ dice_per_slice = {r: [] for r in REGIONS}       # her kesit için Dice
 gt_pixels_per_slice = {r: [] for r in REGIONS}  # her kesit için gerçek piksel sayısı
 skipped_patients = []
 
+# Havuzlanmış (piksel düzeyi) sayaçlar. Eğitim koşusu kesit başına Dice'ın yanında
+# bir de classification_report bastı; oradaki f1, bütün kesitlerin pikselleri tek
+# havuzda toplanmış Dice'tır. Kesit başına ortalamadan ve boş-kesit dallarından
+# bağımsız olduğu için farkın model tarafında mı yoksa ortalama tarafında mı
+# olduğunu ayırt eder. Üç sayı yeter: kesişim, tahmin toplamı, gerçek toplam.
+pooled = {r: {"tp": 0.0, "pred": 0.0, "gt": 0.0} for r in REGIONS}
+
 for patient_path in test_paths:
     pid = os.path.basename(patient_path)
     vols = load_patient(patient_path)
@@ -127,6 +135,13 @@ for patient_path in test_paths:
         logits = model(x)
         pred = (torch.sigmoid(logits) > 0.5).cpu().numpy().astype(np.float32)
     gt = torch.stack(masks).numpy().astype(np.float32)
+
+    # dtype=np.float64: 233 milyon piksel toplanıyor, float32'nin 24 bitlik
+    # mantisi 16.7 milyonun üstünde tam sayıları temsil edemez.
+    for c, region in enumerate(REGIONS):
+        pooled[region]["tp"] += float(np.sum(pred[:, c] * gt[:, c], dtype=np.float64))
+        pooled[region]["pred"] += float(np.sum(pred[:, c], dtype=np.float64))
+        pooled[region]["gt"] += float(np.sum(gt[:, c], dtype=np.float64))
 
     for i in range(pred.shape[0]):
         for c, region in enumerate(REGIONS):
@@ -160,11 +175,13 @@ print(f"\n{'Kanal':<6}{'bütün kesitler':>18}{'tümörlü kesitler':>20}{'kanal
 for region in REGIONS:
     channel_slices = gt_px[region] > 0
     all_mean = float(dice[region].mean())
+    all_std = float(dice[region].std())        # np.std, ddof=0: eğitimdeki ile aynı tanım
     tumor_mean = float(dice[region][tumor_slices].mean())
     channel_mean = float(dice[region][channel_slices].mean())
     rows.append({
         "region": region,
-        "all_slices": {"dice": all_mean, "n": int(n_slices)},
+        "all_slices": {"dice": all_mean, "std": all_std, "n": int(n_slices)},
+        "gt_pixels_total": float(gt_px[region].sum()),
         "tumor_slices": {"dice": tumor_mean, "n": int(tumor_slices.sum())},
         "channel_slices": {"dice": channel_mean, "n": int(channel_slices.sum())},
         "training_run": TRAINING_RUN_DICE[region],
@@ -180,6 +197,77 @@ for row in rows:
     print(f"  {row['region']}: ölçülen {row['all_slices']['dice']:.4f} | "
           f"eğitim {row['training_run']:.4f} | fark {delta:.5f} -> {verdict}")
 print("TUTMUYOR çıkan bir satır varsa sayıları hiçbir yere yazma: önce nedenini bul.")
+
+
+# %% HÜCRE M — Eğitim koşusunun bastığı, ilk iki ölçümde kullanılmayan üç sayı
+# Kolon 1 tutmuyor ve elenen aday listesi uzun: cuDNN/kernel seçimi (1e-7 ölçüldü),
+# numpy/scipy ön işlemesi (tek kesitte bit bit aynı çıktı), .pth kimliği (eğitim
+# hücresi ağırlığı kaydedip hemen aynı bellek içi modeli değerlendiriyor), kesit
+# sayısı, Dice tanımı, hasta sırası. Kalan soru: fark boş-kesit dalında / kesit
+# kümesinde mi, yoksa modelin çıktısında mı? Aşağıdaki iki ölçüm bunu ayırır.
+#
+# Kaynak: brats-v2.ipynb, 3. hücrenin çıktısı.
+TRAINING_RUN_STD = {"WT": 0.2480, "TC": 0.1975, "ET": 0.1943}
+# classification_report'un 'Positive' satırı: havuzlanmış piksel düzeyi.
+TRAINING_RUN_POOLED = {
+    "WT": {"f1": 0.9351, "precision": 0.9547, "recall": 0.9162, "support": 14961},
+    "TC": {"f1": 0.9136, "precision": 0.9482, "recall": 0.8815, "support": 5334},
+    "ET": {"f1": 0.8885, "precision": 0.8687, "recall": 0.9092, "support": 3457},
+}
+# Eğitim, 500.000 pikselden fazlası varsa np.random.choice ile alt örnek alıyordu.
+# Seed yok, yani support ve f1 yeniden üretilemez: tahmin olarak kıyaslanır.
+SUPPORT_SUBSAMPLE = 500_000
+total_pixels = n_slices * 240 * 240
+rows_by_region = {row["region"]: row for row in rows}
+
+print("\n1) GT piksel toplamı — modelden tamamen bağımsız: sadece ön işleme ve kesit kümesi.")
+print("   Eğitimin support'u 500.000 pikselin rastgele alt örneği, o yüzden %95 güven")
+print("   aralığıyla kıyaslanıyor; eşitlik aranmıyor. Tutmazsa dataset, bölme veya zoom")
+print("   farklı demektir — 4053 kesit sayısının yakalamadığı bir fark.")
+for region in REGIONS:
+    measured = float(gt_px[region].sum())
+    p_hat = TRAINING_RUN_POOLED[region]["support"] / SUPPORT_SUBSAMPLE
+    se = math.sqrt(SUPPORT_SUBSAMPLE * p_hat * (1.0 - p_hat))   # binom standart hatası
+    lo = (TRAINING_RUN_POOLED[region]["support"] - 1.96 * se) / SUPPORT_SUBSAMPLE * total_pixels
+    hi = (TRAINING_RUN_POOLED[region]["support"] + 1.96 * se) / SUPPORT_SUBSAMPLE * total_pixels
+    verdict = "TUTUYOR" if lo <= measured <= hi else "TUTMUYOR"
+    rows_by_region[region]["gt_pixels_training_ci"] = [lo, hi]
+    rows_by_region[region]["gt_pixels_verdict"] = verdict
+    print(f"   {region}: ölçülen {measured:,.0f} | eğitim ~{p_hat * total_pixels:,.0f} "
+          f"GA [{lo:,.0f}, {hi:,.0f}] -> {verdict}")
+
+print("\n2) Kesit başına Dice std — aynı 4053 değerin std'si, alt örnek yok, doğrudan kıyas.")
+for region in REGIONS:
+    measured = rows_by_region[region]["all_slices"]["std"]
+    delta = abs(measured - TRAINING_RUN_STD[region])
+    verdict = "TUTUYOR" if delta <= REPRODUCTION_TOLERANCE else "TUTMUYOR"
+    rows_by_region[region]["training_run_std"] = TRAINING_RUN_STD[region]
+    print(f"   {region}: ölçülen {measured:.4f} | eğitim {TRAINING_RUN_STD[region]:.4f} | "
+          f"fark {delta:.5f} -> {verdict}")
+
+print("\n3) Havuzlanmış piksel Dice — kesit başına ortalamadan ve boş-kesit dallarından")
+print("   bağımsız. Bu tutup kolon 1 tutmuyorsa fark modelde değil, ortalama tarafında.")
+print("   Eğitimin f1'i alt örnekten geldiği için küçük farklar gürültü olabilir.")
+for region in REGIONS:
+    tp = pooled[region]["tp"]
+    pred_sum = pooled[region]["pred"]
+    gt_sum = pooled[region]["gt"]
+    f1 = 2.0 * tp / (pred_sum + gt_sum) if pred_sum + gt_sum > 0 else float("nan")
+    precision = tp / pred_sum if pred_sum > 0 else float("nan")
+    recall = tp / gt_sum if gt_sum > 0 else float("nan")
+    rows_by_region[region]["pooled"] = {
+        "f1": f1, "precision": precision, "recall": recall,
+        "true_positive_pixels": tp, "predicted_pixels": pred_sum, "gt_pixels": gt_sum,
+    }
+    rows_by_region[region]["training_run_pooled"] = TRAINING_RUN_POOLED[region]
+    t = TRAINING_RUN_POOLED[region]
+    print(f"   {region}: f1 {f1:.4f} (eğitim {t['f1']:.4f}, fark {abs(f1 - t['f1']):.4f}) | "
+          f"precision {precision:.4f} (eğitim {t['precision']:.4f}) | "
+          f"recall {recall:.4f} (eğitim {t['recall']:.4f})")
+
+print("\nOkuma: 1 TUTMUYOR -> fark GT tarafında, modele hiç bakma. 1 TUTUYOR ve 3 TUTUYOR")
+print("ama kolon 1 TUTMUYOR -> fark kesit kümesinde veya boş-kesit dalında. 1 TUTUYOR ama")
+print("3 TUTMUYOR -> fark modelin çıktısında; precision/recall hangi yöne kaydığını söyler.")
 
 # Sayıları elle kopyalamamak için diske yaz; docs/progress.md ve README buradan okunur.
 out_path = os.path.join(EXPORT_DIR, "dice.json")

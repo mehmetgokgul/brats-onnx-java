@@ -120,6 +120,66 @@ def preprocess_slice(vols, z):
     return img_f16, mask_u8
 
 
+# %% HÜCRE A2 — Ön işlemenin sürüme bağlı olup olmadığını ölç
+# HÜCRE A'dan hemen sonra çalıştır. B, C, D gerekmez: yalnız A'nın fonksiyonlarını
+# kullanır, ağırlık dosyasına dokunmaz.
+#
+# Neden: Dice ölçümünün ilk kolonu eğitim çalışmasının bildirdiği sayıyı yeniden
+# üretmedi. Eğitim ortamı numpy 2.0.2 / scipy 1.15.3 kullanıyordu, ölçüm koşuları
+# 2.1.3 / 1.16.3. scipy.ndimage.zoom hem MR kesitini hem maskeyi yeniden
+# boyutlandırıyor, numpy z-score'u hesaplıyor, yani sürüm farkı hem girdiyi hem
+# etiketi oynatabilirdi. Bu hücre o hipotezi tek kesitte doğrudan ölçer:
+# sabitlenmiş sürümlerle yeniden üretilen tensör, 5 Aralık'ta yazılmış dosyayla
+# bit bit aynı mı.
+#
+# Sabitlenmiş sürümle koşmak için, HÜCRE A'dan ÖNCE ayrı bir hücrede:
+#   !pip install -q numpy==2.0.2 scipy==1.15.3
+# ve sonra kernel'i yeniden başlat. Restart olmadan bellekte Kaggle'ın başlangıçta
+# import ettiği eski sürüm kalır ve ölçüm yalan olur.
+#
+# Ölçülen sonuç (numpy 2.0.2 / scipy 1.15.3): max fark 0.0, input 0/230400 ve
+# maske 0/172800 piksel farklı. Bir yıl arayla çıkmış iki scipy aynı çıktıyı
+# veriyor, yani zoom çıktısının sürümle kayması diye bir mekanizma yok.
+# UYARI: tek kesit ölçüldü, ve preprocess_slice float16 döndürüyor (bağıl
+# çözünürlük ~1e-3); bunun altındaki bir fark bu ölçümde görünmez.
+import scipy
+
+REF_DIR = '/kaggle/input/<referans-dataset>'   # depodaki export/ klasörünü yüklediğin dataset
+REF_PATIENT = 'BraTS2021_00262'                # meta.json'daki hasta
+REF_Z = 54                                     # meta.json'daki kesit
+
+# Oturumun kendi çıktısıyla kıyaslamak tautoloji: HÜCRE D aynı oturumda koştuysa
+# /kaggle/working/export altındaki dosya zaten bu kodun ürünü olur ve fark her
+# zaman 0 çıkar. Referans, depoya commit edilmiş dosya olmak zorunda.
+assert not REF_DIR.startswith('/kaggle/working'), \
+    "Referans /kaggle/working altında olamaz: oturumun kendi çıktısıyla kıyas tautolojidir"
+print("numpy:", np.__version__, "| scipy:", scipy.__version__)
+
+ref_vols = load_patient(os.path.join(DATA_ROOT, REF_PATIENT))
+assert ref_vols is not None, f"{REF_PATIENT} okunamadı"
+ref_result = preprocess_slice(ref_vols, REF_Z)
+assert ref_result is not None, f"z={REF_Z} boş kesit döndürdü"
+ref_img_f16, ref_mask_u8 = ref_result
+
+# HÜCRE D'deki dönüşümün birebir aynısı: float16 -> float32, (4,240,240) -> (1,4,240,240)
+new_input = ref_img_f16.float().unsqueeze(0).numpy()
+new_mask = ref_mask_u8.numpy()
+
+old_input = np.load(os.path.join(REF_DIR, 'input.npy'))
+old_mask = np.load(os.path.join(REF_DIR, 'mask_gt.npy'))
+assert new_input.shape == old_input.shape and new_input.dtype == old_input.dtype
+assert new_mask.shape == old_mask.shape and new_mask.dtype == old_mask.dtype
+
+print("input  max fark     :", repr(np.abs(new_input - old_input).max()))
+print("input  farklı piksel:", int((new_input != old_input).sum()), "/", old_input.size)
+print("maske  farklı piksel:", int((new_mask != old_mask).sum()), "/", old_mask.size)
+# Maskeyi de kıyaslıyoruz, bedava: zoom maskeyi order=0, MR'ı order=1 ile
+# ölçekliyor, yani ikisi bağımsız olarak kayabilir. Beklenen sayılar meta.json'daki
+# WT 2192 / TC 398 / ET 298.
+print("eski maske WT/TC/ET :", [int(c) for c in old_mask.reshape(3, -1).sum(axis=1)])
+print("yeni maske WT/TC/ET :", [int(c) for c in new_mask.reshape(3, -1).sum(axis=1)])
+
+
 # %% HÜCRE B — Hasta bölmesini aynı seed ile yeniden hesapla ve doğrula
 all_entries = glob.glob(os.path.join(DATA_ROOT, '*'))                   # dataset klasöründeki her şey
 patient_paths = sorted([p for p in all_entries if os.path.isdir(p)])[:300]  # sadece klasörler, alfabetik, ilk 300
