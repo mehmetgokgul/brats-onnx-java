@@ -6,8 +6,10 @@
   phase 2 is a whole Spring Boot service, and step 18 (Docker) is optional. Update the two counts
   whenever a row in the plan table flips to ✅.
 - **Done:** steps 1–11 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG, split into classes, JUnit 5 test, README).
-- **Next:** the extra Dice measurement, then phase 2. The suite is 12 tests across `LogitsTest`,
-  `MaskWriterTest` and `SegmentationModelTest`.
+- **Next:** two things are open. The Python-ONNX tolerance has to be decided from the CI measurement
+  below before the badge can go green, and the extra Dice measurement needs a Kaggle run —
+  `kaggle/03_measure_dice.py` is written but has not been run, so no Dice figure here is new.
+  The suite is 12 tests across `LogitsTest`, `MaskWriterTest` and `SegmentationModelTest`.
 
 ## Plan
 
@@ -266,6 +268,35 @@ Two items deliberately left for later:
   coverage is added for the 80% target, it has to read
   `<argLine>@{argLine} --enable-native-access=ALL-UNNAMED</argLine>`.
 
+### Continuous integration
+- `.github/workflows/ci.yml`: `ubuntu-latest`, Temurin JDK 25, `./mvnw -B --no-transfer-progress
+  clean test` on every push to `main`, on pull requests and on demand. `permissions: contents: read`,
+  because the job only reads the repository. `cache: maven` keys `~/.m2/repository` on `pom.xml`, so
+  onnxruntime is downloaded once instead of on every run.
+- No data setup step is needed: `export/` and `unet.onnx` are committed, so the runner already has
+  everything the suite reads. `mvnw` is mode `100755` in the index, so `./mvnw` runs without a
+  `chmod`.
+- The README's `tests 12 passing` badge was hand-written: true on the day it was written and silently
+  wrong afterwards. It now points at the workflow's own badge, which shows the last real run.
+- **The first run failed, and it failed on the one claim that was never machine-independent.**
+  `javaLogitsMatchThePythonOnnxReference` measured `max |Java - Python ONNX| = 1.5258789E-5` against
+  the 1e-5 tolerance. That tolerance was set on this machine, where the difference is 0.0. Step 6
+  already wrote down why 0.0 could not be asserted — ORT's CPU kernels pick the summation order by
+  instruction set and thread count, and float addition is not associative — and the GitHub runner is
+  simply the first other machine the project has ever run on. One run of CI turned that written-down
+  risk into a number.
+- **Both acceptance criteria passed on the runner**: max abs difference against PyTorch < 1e-3, and 0
+  differing mask pixels in each of WT, TC and ET. The failing check is the tighter secondary one
+  against the Python onnxruntime run, not the project's criterion.
+- Open decision, not yet made: raise `ONNX_TOLERANCE` to a value measured rather than assumed. The
+  observed cross-machine figure is 1.5258789e-5, which is exactly 2^-16; the PyTorch criterion is
+  1e-3 and the smallest absolute logit on this slice is 4.67e-3, so there is room to loosen this
+  check without weakening either criterion. Whatever is chosen has to be recorded here with the
+  measurement behind it, like every other tolerance in this project.
+- The runner also logs an ONNX Runtime warning from `device_discovery.cc` about a `pci_bus_id` path
+  that does not match the expected pattern. It is the virtualised PCI layout of the runner, not
+  something this project controls, and inference proceeds normally.
+
 ### Step 5 — Java loader
 - `TensorLoader.load(path)` reads little-endian float32 (`ByteOrder.LITTLE_ENDIAN` set before `asFloatBuffer()`).
 - Verified against Python values: length 230400, first 3 = -1.1757812, min -1.2578125, max 4.1054688, `[0,2,120,120]` = 0.7319336.
@@ -277,6 +308,16 @@ Two items deliberately left for later:
 - PNG colors follow the original project: WT red, TC green, ET blue; draw WT → TC → ET (ET ⊂ TC ⊂ WT).
 - Extra Dice measurement: three columns — all slices (must reproduce 0.8980 / 0.9363 / 0.9290),
   tumor slices (WT+TC+ET > 0), and per-channel (only slices where that channel's GT is non-empty). Run on GPU.
+  `kaggle/03_measure_dice.py` implements it and has **not** been run: it needs the BraTS 2021 dataset,
+  which only exists on Kaggle, so the measurement cannot be done from this repository. The script
+  reuses step 1's `HÜCRE A` preprocessing rather than copying it, rebuilds the same split (first 300
+  patients sorted, `random.seed(42)`, 70/15/15) and checks the test slice count against 4053. Its
+  `slice_dice` is a line-by-line copy of `compute_clinical_metrics` from `brats-v2.ipynb`, including
+  the three branches that produce the inflation: empty ground truth with an empty prediction scores
+  1.0, empty ground truth with any predicted pixel scores 0.0, otherwise
+  `2*intersection / (sums + 1e-8)`. Column 1 is compared against the training run's figures and the
+  script says TUTMUYOR rather than printing a number it cannot justify. Results are written to
+  `export/dice.json` so the figures get copied into the docs instead of retyped.
 
 ## Environment notes
 

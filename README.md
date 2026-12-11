@@ -168,7 +168,8 @@ src/main/java/com/mehmetgokgul/
 src/test/java/com/mehmetgokgul/    LogitsTest · MaskWriterTest · SegmentationModelTest
 kaggle/
 ├── 01_prepare_slice.py            reference slice + PyTorch logits (step 1)
-└── 02_export_and_verify_onnx.py   ONNX export + verification (steps 2-3)
+├── 02_export_and_verify_onnx.py   ONNX export + verification (steps 2-3)
+└── 03_measure_dice.py             Dice in three columns, not run yet
 export/                            unet.onnx · input.bin · logits_torch.bin · logits_onnx.bin · meta.json
 docs/progress.md                   step-by-step log: measurements, decisions, dead ends
 ```
@@ -217,9 +218,18 @@ Four decisions that shaped the project. Full measurements and the dead ends behi
 
 ## Still open
 
+- **The CI badge is red on one check, and the failure is a real measurement.** The tolerance against
+  the Python onnxruntime run was set at 1e-5 on a machine that measures 0.0; the GitHub runner
+  measures 1.5258789e-5, because ONNX Runtime's CPU kernels pick the summation order by instruction
+  set and thread count. Both acceptance criteria pass on the runner — max abs difference against
+  PyTorch < 1e-3 and 0 differing mask pixels — so what has to change is the tolerance of the tighter
+  secondary check, once a cross-machine figure has been decided rather than assumed.
 - Dice re-measured in three columns — all slices (must reproduce the training run's 0.8980 / 0.9363 /
   0.9290), tumour-only slices, and per-channel on slices where that channel's ground truth is
   non-empty. The all-slices figures are inflated by empty slices scoring 1.
+  [`kaggle/03_measure_dice.py`](kaggle/03_measure_dice.py) implements the measurement and has not
+  been run yet: it needs the BraTS 2021 dataset, which lives on Kaggle rather than in this
+  repository. No Dice figure in this README comes from it.
 - Phase 2: the Spring Boot REST service around the verified path.
 - Two known limitations are recorded in [`docs/progress.md`](docs/progress.md): `TensorLoader`
   silently drops a trailing partial float on a file whose size is not a multiple of 4, and the
