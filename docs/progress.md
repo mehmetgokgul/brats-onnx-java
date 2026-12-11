@@ -6,11 +6,11 @@
   phase 2 is a whole Spring Boot service, and step 18 (Docker) is optional. Update the two counts
   whenever a row in the plan table flips to ✅.
 - **Done:** steps 1–11 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG, split into classes, JUnit 5 test, README).
-- **Next:** two measurements, then phase 2. The extra Dice measurement needs a Kaggle run —
-  `kaggle/03_measure_dice.py` is written but has not been run, so no Dice figure here is new. The
-  latency measurement has not been written yet; its shape is fixed under "Decisions for later steps"
-  below. The suite is 12 tests across `LogitsTest`, `MaskWriterTest` and `SegmentationModelTest`,
-  green locally and in CI on JDK 25.
+- **Next:** the Dice measurement has been run twice and does not reproduce the training run's figures;
+  the numbers, what has been ruled out and the two experiments left are under "Extra measurement"
+  below. Nothing is published from it until that is settled. The latency measurement has not been
+  written yet; its shape is fixed under "Decisions for later steps". The suite is 12 tests across
+  `LogitsTest`, `MaskWriterTest` and `SegmentationModelTest`, green locally and in CI on JDK 25.
 
 ## Plan
 
@@ -304,6 +304,90 @@ Two items deliberately left for later:
   that does not match the expected pattern. It is the virtualised PCI layout of the runner, not
   something this project controls, and inference proceeds normally.
 
+### Extra measurement — Dice in three columns (measured, not yet reconciled)
+Run twice on Kaggle with `kaggle/03_measure_dice.py`, on a Tesla T4. **The figures below are not
+written into the README and the plan row is not ticked**, because the first column does not reproduce
+the training run and the reason is not yet known. They are recorded here as data, not as a result.
+
+| Channel | all slices | tumour slices | that channel's slices | training run | difference |
+|---|---|---|---|---|---|
+| WT | 0.9017 (n=4053) | 0.8374 (n=1829) | 0.8374 (n=1829) | 0.8980 | +0.00372 |
+| TC | 0.9311 (n=4053) | 0.8507 (n=1829) | 0.8346 (n=1222) | 0.9363 | -0.00516 |
+| ET | 0.9208 (n=4053) | 0.8273 (n=1829) | 0.8065 (n=1188) | 0.9290 | -0.00818 |
+
+What is verified identical to the training run, so none of it is the cause:
+
+- Test slice count **4053**, the number `brats-v2.ipynb` itself printed, and the same 16 skipped
+  patients. The first test patient is `BraTS2021_00262`, the one step 1 picked its slice from, so the
+  `seed(42)` shuffle produced the same order.
+- The Dice definition, copied line by line, and the `sigmoid(logit) > 0.5` threshold.
+
+**The conv-kernel hypothesis was wrong.** The first run used torch 2.11.0+cu130 and the suspicion was
+that a different cuDNN picks a different convolution kernel, moves the logits slightly and flips
+pixels on slices whose logits sit near zero — with the deltas being ordered inversely by structure
+size (WT largest structure, smallest delta; ET smallest, largest) offered as supporting evidence. The
+second run pinned `torch==2.8.0 torchvision==0.23.0` from the cu126 index and landed on exactly the
+training run's execution stack: `torch 2.8.0+cu126`, CUDA 12.6, cuDNN 91002, matching the
+`nvidia-cudnn-cu12==9.10.2.21` in the training notebook's own pip log. The result barely moved:
+
+| | torch 2.11.0+cu130 | torch 2.8.0+cu126 | difference |
+|---|---|---|---|
+| WT, all slices | 0.9017204148362946 | 0.9017203463693266 | 6.9e-8 |
+| TC, all slices | 0.9311413902096256 | 0.9311413902096256 | 0 |
+| ET, all slices | 0.9208242185508727 | 0.9208242185508727 | 0 |
+| WT, tumour slices | 0.8374373107334618 | 0.8374371590130565 | 1.5e-7 |
+
+TC and ET are identical digit for digit. The execution path is deterministic across that change to
+within 1e-7, and the gap to the training run is four orders of magnitude larger, so the kernel
+selection is not where the difference comes from. The inverse-size ordering was a coincidence.
+
+**What is left, and it is a measured difference rather than a guess.** With the model stack now
+equal, the only remaining gap is upstream of the model:
+
+| | training run | both Dice runs |
+|---|---|---|
+| torch / CUDA / cuDNN | 2.8.0+cu126 / 12.6 / 9.10.2 | same |
+| smp | 0.5.0 | same |
+| numpy | **2.0.2** | **2.1.3** |
+| scipy | **1.15.3** | **1.16.3** |
+
+`scipy.ndimage.zoom` resizes every MR slice **and** every ground-truth mask to 240x240, and numpy
+computes the z-score, so a change in either moves both the input and the label. Those versions come
+from the training notebook's own pip output, not from memory. Printing them is why the second run was
+useful at all — the first run wrote only torch and smp into `dice.json`, which was not enough to see
+this.
+
+Two candidates stay open besides the versions: the committed `.pth` may not be the run that printed
+0.8980 / 0.9363 / 0.9290, and the training evaluated `.pt` files written in an earlier session, which
+may have been preprocessed by a different scipy again. Those files are gone, so that last one is not
+testable.
+
+Next, cheapest first:
+
+1. Re-run step 1's `HÜCRE A` alone, preprocess `BraTS2021_00262` at `z=54` and compare the tensor
+   against the committed `export/input.npy` with `np.abs(new - old).max()`. That file was written on
+   5 December. A non-zero difference is direct proof that the preprocessing output depends on the
+   environment's versions — which also matters for the Java test, whose reference tensors come from
+   that same preprocessing.
+2. Pin `numpy==2.0.2 scipy==1.15.3` on top of the torch pin and run the full measurement again. If
+   the first column moves towards the training figures, the cause is settled.
+
+**What the three columns already say, independently of the reconciliation.** These are arithmetic on
+the measured output, not new measurements:
+
+- 1829 of 4053 slices (45.1%) contain any tumour; 2224 (54.9%) are tumour-free.
+- WT's "tumour slices" and "that channel's slices" columns are identical, 0.8374 at n=1829. They have
+  to be: WT ⊇ TC ⊇ ET, so "any channel non-empty" and "WT non-empty" are the same set. It is a free
+  check that the channel slicing does what it claims.
+- On a tumour-free slice the Dice is exactly 1.0 or exactly 0.0, so the inflation can be counted
+  rather than described. The mean over the 2224 tumour-free slices is 0.9546 for WT, 0.9973 for TC and
+  0.9978 for ET, which means roughly 101 slices got a false-positive WT, 6 a false-positive TC and 5 a
+  false-positive ET. The remaining ~2123 slices contribute a free 1.0 each. That is what the 0.9017 in
+  column 1 is mostly made of.
+- The honest figure for the model's performance is the tumour-only column: WT 0.8374, TC 0.8346 on its
+  own 1222 slices, ET 0.8065 on its own 1188. ET being lowest matches its 0.806 on the reference slice
+  in step 1.
+
 ### Step 5 — Java loader
 - `TensorLoader.load(path)` reads little-endian float32 (`ByteOrder.LITTLE_ENDIAN` set before `asFloatBuffer()`).
 - Verified against Python values: length 230400, first 3 = -1.1757812, min -1.2578125, max 4.1054688, `[0,2,120,120]` = 0.7319336.
@@ -315,8 +399,8 @@ Two items deliberately left for later:
 - PNG colors follow the original project: WT red, TC green, ET blue; draw WT → TC → ET (ET ⊂ TC ⊂ WT).
 - Extra Dice measurement: three columns — all slices (must reproduce 0.8980 / 0.9363 / 0.9290),
   tumor slices (WT+TC+ET > 0), and per-channel (only slices where that channel's GT is non-empty). Run on GPU.
-  `kaggle/03_measure_dice.py` implements it and has **not** been run: it needs the BraTS 2021 dataset,
-  which only exists on Kaggle, so the measurement cannot be done from this repository. The script
+  `kaggle/03_measure_dice.py` implements it and has been run twice on Kaggle; see "Extra measurement"
+  above for the figures and for why they are not published yet. The script
   reuses step 1's `HÜCRE A` preprocessing rather than copying it, rebuilds the same split (first 300
   patients sorted, `random.seed(42)`, 70/15/15) and checks the test slice count against 4053. Its
   `slice_dice` is a line-by-line copy of `compute_clinical_metrics` from `brats-v2.ipynb`, including

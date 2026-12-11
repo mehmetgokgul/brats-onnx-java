@@ -228,9 +228,13 @@ Five decisions that shaped the project. Full measurements and the dead ends behi
 - Dice re-measured in three columns — all slices (must reproduce the training run's 0.8980 / 0.9363 /
   0.9290), tumour-only slices, and per-channel on slices where that channel's ground truth is
   non-empty. The all-slices figures are inflated by empty slices scoring 1.
-  [`kaggle/03_measure_dice.py`](kaggle/03_measure_dice.py) implements the measurement and has not
-  been run yet: it needs the BraTS 2021 dataset, which lives on Kaggle rather than in this
-  repository. No Dice figure in this README comes from it.
+  [`kaggle/03_measure_dice.py`](kaggle/03_measure_dice.py) has been run twice on Kaggle and the three
+  columns are recorded in [`docs/progress.md`](docs/progress.md), but they are **not** published here:
+  the all-slices column does not reproduce the training run (+0.0037 / -0.0052 / -0.0082) and the
+  reason is still open. Pinning the training run's exact torch, CUDA and cuDNN moved the result by
+  1e-7, which ruled out the first explanation; numpy and scipy, which resize every slice and every
+  mask, differ from the training environment and are the current suspects. No Dice figure in this
+  README comes from that measurement.
 - Latency, measured rather than guessed: model load time on its own, then 10 warm-up runs and 100
   timed runs of `infer`, reported as median and p95 next to the CPU model, the core count and the
   ONNX Runtime thread count. A latency figure without the machine beside it says nothing, and this
