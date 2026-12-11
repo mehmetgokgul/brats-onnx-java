@@ -26,8 +26,11 @@ class SegmentationModelTest {
 
     // Same engine, version and graph as the Python run, so only float noise is expected. Not
     // equality: ORT's CPU kernels pick the summation order by instruction set and thread count,
-    // and float addition is not associative, so another machine may differ by about 1e-6.
-    private static final float ONNX_TOLERANCE = 1e-5f;
+    // and float addition is not associative, so this figure belongs to the machine, not to the
+    // code. Measured 0.0 here and 1.5258789e-5 on the GitHub Actions runner, which is the second
+    // machine the project has run on. 1e-4 leaves about 6.5x headroom over that measurement and
+    // is still 10x tighter than the acceptance criterion below.
+    private static final float ONNX_TOLERANCE = 1e-4f;
 
     // The project's written acceptance criterion. Observed on this slice: 6.904602e-4.
     private static final float TORCH_TOLERANCE = 1e-3f;

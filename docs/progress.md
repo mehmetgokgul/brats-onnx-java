@@ -6,10 +6,10 @@
   phase 2 is a whole Spring Boot service, and step 18 (Docker) is optional. Update the two counts
   whenever a row in the plan table flips to ✅.
 - **Done:** steps 1–11 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG, split into classes, JUnit 5 test, README).
-- **Next:** two things are open. The Python-ONNX tolerance has to be decided from the CI measurement
-  below before the badge can go green, and the extra Dice measurement needs a Kaggle run —
-  `kaggle/03_measure_dice.py` is written but has not been run, so no Dice figure here is new.
-  The suite is 12 tests across `LogitsTest`, `MaskWriterTest` and `SegmentationModelTest`.
+- **Next:** the extra Dice measurement, which needs a Kaggle run — `kaggle/03_measure_dice.py` is
+  written but has not been run, so no Dice figure here is new. Then phase 2. The suite is 12 tests
+  across `LogitsTest`, `MaskWriterTest` and `SegmentationModelTest`, green locally and in CI on
+  JDK 25.
 
 ## Plan
 
@@ -288,11 +288,17 @@ Two items deliberately left for later:
 - **Both acceptance criteria passed on the runner**: max abs difference against PyTorch < 1e-3, and 0
   differing mask pixels in each of WT, TC and ET. The failing check is the tighter secondary one
   against the Python onnxruntime run, not the project's criterion.
-- Open decision, not yet made: raise `ONNX_TOLERANCE` to a value measured rather than assumed. The
-  observed cross-machine figure is 1.5258789e-5, which is exactly 2^-16; the PyTorch criterion is
-  1e-3 and the smallest absolute logit on this slice is 4.67e-3, so there is room to loosen this
-  check without weakening either criterion. Whatever is chosen has to be recorded here with the
-  measurement behind it, like every other tolerance in this project.
+- **`ONNX_TOLERANCE` is now 1e-4, set from the CI measurement.** The old 1e-5 was set on one machine
+  that measures 0.0, so it asserted a property of this laptop rather than of the code. The runner's
+  figure is 1.5258789e-5 — exactly 2^-16, and reproduced on two separate runners — so 1e-4 leaves
+  about 6.5x headroom over the only cross-machine measurement the project has, while staying 10x
+  tighter than the 1e-3 acceptance criterion. Nothing about the criterion changed: the PyTorch
+  comparison is still < 1e-3 and the mask comparison still demands 0 differing pixels, and the mask
+  equality has its own margin, since the smallest absolute logit on this slice is 4.67e-3, about 300x
+  the noise now allowed here.
+- What this check is for after the change: it catches a Java-side mistake — the wrong input, the
+  wrong channel order, a byte-order slip — all of which move logits by far more than 1e-4. It was
+  never able to catch float accumulation noise, because that noise is what it is measuring.
 - The runner also logs an ONNX Runtime warning from `device_discovery.cc` about a `pci_bus_id` path
   that does not match the expected pattern. It is the virtualised PCI layout of the runner, not
   something this project controls, and inference proceeds normally.

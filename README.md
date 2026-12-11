@@ -188,7 +188,7 @@ docs/progress.md                   step-by-step log: measurements, decisions, de
 
 ## Engineering notes worth reading
 
-Four decisions that shaped the project. Full measurements and the dead ends behind each are in
+Five decisions that shaped the project. Full measurements and the dead ends behind each are in
 [`docs/progress.md`](docs/progress.md).
 
 - **The acceptance criterion is measured, not assumed.** The obvious `atol=1e-4` failed, and the
@@ -209,6 +209,13 @@ Four decisions that shaped the project. Full measurements and the dead ends behi
   painted WT over ET, turning the whole tumour red with nothing to catch it. The index is the channel
   order fixed by the export and the paint order is the nesting; they coincide only by accident, so
   ordering by `index()` would have hidden the coupling rather than removed it.
+- **CI's first run was a measurement, not a formality.** The tolerance against the Python
+  onnxruntime run was 1e-5, set on the one machine the project had ever run on, where the difference
+  is 0.0. The GitHub runner measures 1.5258789e-5 — exactly 2^-16, reproduced on two runners — and
+  the suite went red on the first push. The note explaining why that figure could not be asserted as
+  equality had been written weeks earlier; it took a second machine to turn it into a number. The
+  tolerance is now 1e-4: about 6.5x the measurement, 10x tighter than the acceptance criterion, and
+  still far below the 4.67e-3 margin that keeps the masks identical.
 - **The mask test needed an absolute number.** Comparing the Java mask to the PyTorch mask was a
   tautology: both sides ran through the same `toMask`, so inverting the threshold flipped them
   together, left 0 differing pixels and stayed green. The predicted pixel counts — measured on the
@@ -218,12 +225,6 @@ Four decisions that shaped the project. Full measurements and the dead ends behi
 
 ## Still open
 
-- **The CI badge is red on one check, and the failure is a real measurement.** The tolerance against
-  the Python onnxruntime run was set at 1e-5 on a machine that measures 0.0; the GitHub runner
-  measures 1.5258789e-5, because ONNX Runtime's CPU kernels pick the summation order by instruction
-  set and thread count. Both acceptance criteria pass on the runner — max abs difference against
-  PyTorch < 1e-3 and 0 differing mask pixels — so what has to change is the tolerance of the tighter
-  secondary check, once a cross-machine figure has been decided rather than assumed.
 - Dice re-measured in three columns — all slices (must reproduce the training run's 0.8980 / 0.9363 /
   0.9290), tumour-only slices, and per-channel on slices where that channel's ground truth is
   non-empty. The all-slices figures are inflated by empty slices scoring 1.
