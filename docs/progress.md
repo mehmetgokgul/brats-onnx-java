@@ -6,10 +6,11 @@
   phase 2 is a whole Spring Boot service, and step 18 (Docker) is optional. Update the two counts
   whenever a row in the plan table flips to ✅.
 - **Done:** steps 1–11 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG, split into classes, JUnit 5 test, README).
-- **Next:** the extra Dice measurement, which needs a Kaggle run — `kaggle/03_measure_dice.py` is
-  written but has not been run, so no Dice figure here is new. Then phase 2. The suite is 12 tests
-  across `LogitsTest`, `MaskWriterTest` and `SegmentationModelTest`, green locally and in CI on
-  JDK 25.
+- **Next:** two measurements, then phase 2. The extra Dice measurement needs a Kaggle run —
+  `kaggle/03_measure_dice.py` is written but has not been run, so no Dice figure here is new. The
+  latency measurement has not been written yet; its shape is fixed under "Decisions for later steps"
+  below. The suite is 12 tests across `LogitsTest`, `MaskWriterTest` and `SegmentationModelTest`,
+  green locally and in CI on JDK 25.
 
 ## Plan
 
@@ -324,6 +325,39 @@ Two items deliberately left for later:
   `2*intersection / (sums + 1e-8)`. Column 1 is compared against the training run's figures and the
   script says TUTMUYOR rather than printing a number it cannot justify. Results are written to
   `export/dice.json` so the figures get copied into the docs instead of retyped.
+
+- Latency measurement, decided before it is written and not yet written:
+  - A `Benchmark` class under `src/main/java` with its own `main`, **not** a JUnit test. Surefire
+    would run it on every build and in CI, where a shared runner's timings are noise, and a
+    benchmark has no pass or fail to report.
+  - Model load time is measured on its own and reported as a single measurement. It is a cold cost —
+    native library load, session creation, graph optimisation — and the second one in the same JVM is
+    no longer cold, so averaging it would be meaningless.
+  - Inference: 10 warm-up runs excluded from the statistics, then 100 timed runs. The warm-up is for
+    the JIT (interpreted, then C1, then C2 on the hot path), for ONNX Runtime's first-call arena
+    allocations, and for paging in the 23 MB of weights.
+  - `System.nanoTime()`, never `currentTimeMillis()`: nanoTime is the monotonic elapsed-time clock,
+    while `currentTimeMillis` can jump when the system clock is adjusted and resolves to roughly
+    1-15 ms on Windows, the same order as one inference.
+  - All 100 timings kept in a `long[]` of nanoseconds, because median and p95 need every value; a
+    running mean cannot produce either.
+  - The returned `float[]` has to be consumed, or dead-code elimination can delete the `infer` call
+    and the loop measures nothing. JMH's `Blackhole` is the proper tool; this measurement is one
+    README line, so a used result plus warm-up is proportionate — and the README says JMH was not
+    used.
+  - The input is loaded once, outside the loop, and the session is reused across all 100 runs, which
+    is what phase 2 will do. No file reading and no PNG writing inside the timed region.
+  - Median of 100 sorted values is the mean of indices 49 and 50; p95 is nearest-rank,
+    `ceil(0.95 * 100) - 1` = index 94. The definition goes in the output, because p95 means
+    nearest-rank in some tools and linear interpolation in others and the number moves by one sample.
+    `min` and `max` are reported too, as the check that the machine was quiet.
+  - Thread count must be stated, not implied: either leave ONNX Runtime's default and print
+    `Runtime.getRuntime().availableProcessors()` alongside it, or pin it with
+    `SessionOptions.setIntraOpNumThreads(n)`, which needs a constructor on `SegmentationModel` that
+    takes options — something phase 2 will want anyway.
+  - Java has no API for the CPU name. The JVM facts (`os.name`, `os.arch`, `java.version`,
+    `java.vm.name`) are printed; the CPU model, core count and logical processor count come from
+    `Get-CimInstance Win32_Processor` and are pasted in by hand.
 
 ## Environment notes
 

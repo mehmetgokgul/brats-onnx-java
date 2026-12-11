@@ -231,6 +231,10 @@ Five decisions that shaped the project. Full measurements and the dead ends behi
   [`kaggle/03_measure_dice.py`](kaggle/03_measure_dice.py) implements the measurement and has not
   been run yet: it needs the BraTS 2021 dataset, which lives on Kaggle rather than in this
   repository. No Dice figure in this README comes from it.
+- Latency, measured rather than guessed: model load time on its own, then 10 warm-up runs and 100
+  timed runs of `infer`, reported as median and p95 next to the CPU model, the core count and the
+  ONNX Runtime thread count. A latency figure without the machine beside it says nothing, and this
+  one is single-request-at-a-time on one 240x240 slice, not throughput under load.
 - Phase 2: the Spring Boot REST service around the verified path.
 - Two known limitations are recorded in [`docs/progress.md`](docs/progress.md): `TensorLoader`
   silently drops a trailing partial float on a file whose size is not a multiple of 4, and the
