@@ -22,6 +22,8 @@ import glob
 import json
 import random
 import numpy as np
+import scipy
+import nibabel
 import torch
 import segmentation_models_pytorch as smp
 
@@ -37,6 +39,24 @@ assert os.path.isdir(DATA_ROOT), f"Veri yok: {DATA_ROOT}"
 # Eğitim GPU'da ölçtü; aynı cihazda ölçüyoruz ki float farkı kaynak olmasın.
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 print("Cihaz:", device, "|", torch.cuda.get_device_name(0) if device.type == "cuda" else "CPU")
+
+# Ortamı eksiksiz bas ve dice.json'a yaz. İlk koşuda sadece torch ve smp yazılmıştı; eğitim
+# ortamıyla (torch 2.8.0+cu126, numpy 2.0.2, scipy 1.15.3) karşılaştırmak için hepsi gerekiyor.
+# scipy ön işlemenin zoom'unu, nibabel NIfTI okumasını yapıyor: ikisi de girdiyi değiştirebilir.
+# cuDNN ve CUDA sürümü conv kernel seçimini etkiler, yani logit'leri; o yüzden onlar da burada.
+ENVIRONMENT = {
+    "device": str(device),
+    "gpu": torch.cuda.get_device_name(0) if device.type == "cuda" else None,
+    "torch_version": torch.__version__,
+    "torch_cuda_version": torch.version.cuda,
+    "cudnn_version": torch.backends.cudnn.version() if device.type == "cuda" else None,
+    "numpy_version": np.__version__,
+    "scipy_version": scipy.__version__,
+    "nibabel_version": nibabel.__version__,
+    "smp_version": smp.__version__,
+}
+for _key, _value in ENVIRONMENT.items():
+    print(f"  {_key}: {_value}")
 
 pth_files = glob.glob('/kaggle/input/**/*.pth', recursive=True)
 assert len(pth_files) == 1, f"Tam 1 .pth bekleniyordu, bulunan: {pth_files}"
@@ -165,10 +185,7 @@ print("TUTMUYOR çıkan bir satır varsa sayıları hiçbir yere yazma: önce ne
 out_path = os.path.join(EXPORT_DIR, "dice.json")
 with open(out_path, "w") as f:
     json.dump({
-        "device": str(device),
-        "gpu": torch.cuda.get_device_name(0) if device.type == "cuda" else None,
-        "torch_version": torch.__version__,
-        "smp_version": smp.__version__,
+        "environment": ENVIRONMENT,
         "test_slices": int(n_slices),
         "skipped_patients": skipped_patients,
         "threshold": "sigmoid(logit) > 0.5",
