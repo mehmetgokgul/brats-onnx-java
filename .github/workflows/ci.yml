@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Read-only token: this workflow only checks out the code and runs the tests.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: JDK 25 / mvnw test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          # Caches ~/.m2/repository keyed on pom.xml, so onnxruntime is
+          # downloaded once instead of on every run.
+          cache: maven
+
+      # The reference tensors and unet.onnx are committed, so the suite needs
+      # no data setup. -B is batch mode; mvnw is already executable in git.
+      - name: Run the test suite
+        run: ./mvnw -B --no-transfer-progress clean test

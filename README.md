@@ -7,7 +7,7 @@
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.8.0-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org)
 [![JUnit](https://img.shields.io/badge/JUnit-6.1.3-25A162?logo=junit5&logoColor=white)](https://junit.org)
 [![Maven](https://img.shields.io/badge/Maven-wrapper-C71A36?logo=apachemaven&logoColor=white)](https://maven.apache.org)
-[![Tests](https://img.shields.io/badge/tests-12%20passing-brightgreen)](#what-the-tests-actually-prove)
+[![CI](https://github.com/mehmetgokgul/brats-onnx-java/actions/workflows/ci.yml/badge.svg)](https://github.com/mehmetgokgul/brats-onnx-java/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 ---
@@ -83,6 +83,11 @@ wrapper, so there is nothing else to install. On Windows call it as `mvnw.cmd` i
 ```
 Tests run: 12, Failures: 0, Errors: 0, Skipped: 0
 ```
+
+GitHub Actions runs that exact command on a clean Ubuntu runner with Temurin JDK 25 on every push to
+`main` — see [`.github/workflows/ci.yml`](.github/workflows/ci.yml). The reference tensors and
+`unet.onnx` are committed, so CI needs no data setup and the badge above reflects a real run rather
+than a hand-written count.
 
 To run the program itself and write the PNG:
 
