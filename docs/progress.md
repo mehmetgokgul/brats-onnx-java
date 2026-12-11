@@ -2,15 +2,17 @@
 
 ## Where we are
 
-- **Progress:** 11 of 12 phase-1 items (92%), 11 of 19 overall (58%). These count items, not effort:
+- **Progress:** 12 of 12 phase-1 items (100%), 12 of 19 overall (63%). These count items, not effort:
   phase 2 is a whole Spring Boot service, and step 18 (Docker) is optional. Update the two counts
-  whenever a row in the plan table flips to ✅.
+  whenever a row in the plan table flips to ✅. The latency measurement is done but is not one of the
+  19: it was never a planned row, it is an extra measurement like the Dice one, and inventing a row
+  for it after the fact would make the percentages mean something different than they did yesterday.
 - **Done:** steps 1–11 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG, split into classes, JUnit 5 test, README).
-- **Next:** the Dice measurement has been run twice and does not reproduce the training run's figures;
-  the numbers, what has been ruled out and the two experiments left are under "Extra measurement"
-  below. Nothing is published from it until that is settled. The latency measurement has not been
-  written yet; its shape is fixed under "Decisions for later steps". The suite is 12 tests across
-  `LogitsTest`, `MaskWriterTest` and `SegmentationModelTest`, green locally and in CI on JDK 25.
+- **Next:** phase 2, the Spring Boot REST service around the verified path (steps 12-17, Docker
+  optional at 18). Phase 1 is closed: the Dice measurement is resolved and published (the training
+  notebook's figures belong to a different checkpoint, proven under "Extra measurement" below), and
+  the latency measurement is written and run. The suite is 12 tests across `LogitsTest`,
+  `MaskWriterTest` and `SegmentationModelTest`, green locally and in CI on JDK 25.
 
 ## Plan
 
@@ -28,10 +30,13 @@ Phase 1 — core (Java + ONNX Runtime, no Spring)
 | 8   | Write the 3-channel mask as PNG (WT red, TC green, ET blue)            | ✅      |
 | 9   | Split into classes (`TensorLoader`, `SegmentationModel`, `MaskWriter`) | ✅      |
 | 10  | JUnit 5 test (three checks, see below)                                 | ✅      |
-| —   | Extra measurement: Dice on tumor-only slices vs all slices             |        |
+| —   | Extra measurement: Dice on tumor-only slices vs all slices             | ✅      |
 | 11  | README                                                                 | ✅      |
 
-Phase 2 — Spring Boot REST service (the core test is green, so this is next after the README): steps 12–17, Docker optional (18).
+Phase 2 — Spring Boot REST service (phase 1 is closed, so this is what is next): steps 12–17, Docker optional (18).
+
+Not plan rows, recorded under "Results so far": the Dice measurement in three columns, and the
+inference latency measurement (`Benchmark.java`).
 
 ## Results so far
 
@@ -304,76 +309,127 @@ Two items deliberately left for later:
   that does not match the expected pattern. It is the virtualised PCI layout of the runner, not
   something this project controls, and inference proceeds normally.
 
-### Extra measurement — Dice in three columns (measured, not yet reconciled)
-Run twice on Kaggle with `kaggle/03_measure_dice.py`, on a Tesla T4. **The figures below are not
-written into the README and the plan row is not ticked**, because the first column does not reproduce
-the training run and the reason is not yet known. They are recorded here as data, not as a result.
+### Extra measurement — Dice in three columns (measured and resolved)
+Measured with `kaggle/03_measure_dice.py` on a Tesla T4, three runs. The three columns are the
+result. The training notebook's figures cannot be reproduced with the committed weights, and the
+reason is now established rather than suspected: **the committed `.pth` is not the checkpoint that
+produced them.**
 
-| Channel | all slices | tumour slices | that channel's slices | training run | difference |
+| Channel | all slices | tumour slices | that channel's slices | `brats-v2.ipynb` | difference |
 |---|---|---|---|---|---|
 | WT | 0.9017 (n=4053) | 0.8374 (n=1829) | 0.8374 (n=1829) | 0.8980 | +0.00372 |
 | TC | 0.9311 (n=4053) | 0.8507 (n=1829) | 0.8346 (n=1222) | 0.9363 | -0.00516 |
 | ET | 0.9208 (n=4053) | 0.8273 (n=1829) | 0.8065 (n=1188) | 0.9290 | -0.00818 |
 
-What is verified identical to the training run, so none of it is the cause:
+The figure that belongs in the README is the tumour-only column: **WT 0.8374, TC 0.8346 on its own
+1222 slices, ET 0.8065 on its own 1188.** The first column is the one the notebook reported and it is
+inflated by empty slices scoring 1; it is kept here only because it is the column the comparison was
+made against.
 
-- Test slice count **4053**, the number `brats-v2.ipynb` itself printed, and the same 16 skipped
-  patients. The first test patient is `BraTS2021_00262`, the one step 1 picked its slice from, so the
-  `seed(42)` shuffle produced the same order.
-- The Dice definition, copied line by line, and the `sigmoid(logit) > 0.5` threshold.
+Third run environment: torch 2.11.0+cu130, CUDA 13.0, cuDNN 92700, numpy 2.1.3, scipy 1.16.3,
+nibabel 5.4.2, smp 0.5.0, Tesla T4. All of it is written to `export/dice.json` alongside the figures.
 
-**The conv-kernel hypothesis was wrong.** The first run used torch 2.11.0+cu130 and the suspicion was
-that a different cuDNN picks a different convolution kernel, moves the logits slightly and flips
-pixels on slices whose logits sit near zero — with the deltas being ordered inversely by structure
-size (WT largest structure, smallest delta; ET smallest, largest) offered as supporting evidence. The
-second run pinned `torch==2.8.0 torchvision==0.23.0` from the cu126 index and landed on exactly the
-training run's execution stack: `torch 2.8.0+cu126`, CUDA 12.6, cuDNN 91002, matching the
-`nvidia-cudnn-cu12==9.10.2.21` in the training notebook's own pip log. The result barely moved:
+#### How the checkpoint was identified as the cause
 
-| | torch 2.11.0+cu130 | torch 2.8.0+cu126 | difference |
+The first two runs only produced the three columns, which is a yes-or-no answer and cannot say where
+a difference comes from. The third run added three measurements taken from numbers `brats-v2.ipynb`
+itself printed and that the earlier runs had ignored — its per-channel Dice std, and the `support`
+and `f1` of the `classification_report` it printed next to the Dice. Two of them are diagnostic
+because each is blind to a different half of the pipeline.
+
+**1. Ground-truth pixel totals — blind to the model.** Only preprocessing and the slice set feed
+them. The notebook's `support` is a seedless random 500,000-pixel subsample of 4053 x 57600
+= 233,452,800 pixels per channel, so it is compared as a 95% confidence interval, not for equality.
+
+| Channel | measured GT pixels | implied by the notebook | 95% CI | z |
+|---|---|---|---|---|
+| WT | 6,881,062 | ~6,985,000 | [6,875,000, 7,096,000] | +1.87 |
+| TC | 2,488,992 | ~2,490,000 | [2,424,000, 2,557,000] | +0.04 |
+| ET | 1,592,257 | ~1,614,000 | [1,560,000, 1,668,000] | +0.80 |
+
+TC lands on the point estimate, ET is comfortably inside, WT sits at the edge of the interval. So the
+dataset, the split, the slice set, the crop and the zoom all reproduce the training run's ground
+truth. The GT side is not the cause.
+
+**2. Pooled pixel-level Dice — blind to the per-slice averaging and to the empty-slice branches.**
+Every pixel of all 4053 slices in one pool, which is the same quantity as the `f1` of the
+`classification_report`'s `Positive` row.
+
+| Channel | pooled f1 | notebook f1 | difference | precision (ours / notebook) | recall (ours / notebook) |
+|---|---|---|---|---|---|
+| WT | 0.9368 | 0.9351 | +0.0017 (+0.84σ) | 0.9441 / 0.9547 | 0.9297 / 0.9162 |
+| TC | 0.9207 | 0.9136 | +0.0071 (+1.85σ) | 0.9403 / 0.9482 | 0.9020 / 0.8815 |
+| ET | 0.8882 | 0.8885 | -0.0003 (-0.06σ) | 0.8611 / 0.8687 | 0.9171 / 0.9092 |
+
+The f1 figures agree within the subsample noise, so the model is of the same quality. The
+precision and recall do not agree in a way that could be noise: **precision is lower and recall is
+higher in all three channels, six signs out of six in the same direction.** Dividing recall by
+precision gives the predicted positive area as a fraction of the ground-truth area, and it is
+systematically larger here:
+
+| Channel | predicted / GT area, ours | the notebook's | ours is larger by |
 |---|---|---|---|
-| WT, all slices | 0.9017204148362946 | 0.9017203463693266 | 6.9e-8 |
-| TC, all slices | 0.9311413902096256 | 0.9311413902096256 | 0 |
-| ET, all slices | 0.9208242185508727 | 0.9208242185508727 | 0 |
-| WT, tumour slices | 0.8374373107334618 | 0.8374371590130565 | 1.5e-7 |
+| WT | 0.9847 | 0.9597 | 2.61% |
+| TC | 0.9593 | 0.9297 | 3.19% |
+| ET | 1.0650 | 1.0466 | 1.76% |
 
-TC and ET are identical digit for digit. The execution path is deterministic across that change to
-within 1e-7, and the gap to the training run is four orders of magnitude larger, so the kernel
-selection is not where the difference comes from. The inverse-size ordering was a coincidence.
+**The conclusion is forced.** The input is bit-identical (measured, see below), the ground truth is
+the same (above), the threshold is the same line of code (`sigmoid(logit) > 0.5`), and yet the
+predicted area is 1.8-3.2% larger in every channel. Same input and same threshold with a different
+output leaves only one free variable: the weights. A different training run of the same recipe for
+the same 20 epochs is exactly what this looks like — equal pixel-level quality, a slightly different
+decision boundary, per-slice means off by 0.004 to 0.008 and std off by 0.005 to 0.016
+(WT 0.2428 vs 0.2480, TC 0.2086 vs 0.1975, ET 0.2107 vs 0.1943).
 
-**What is left, and it is a measured difference rather than a guess.** With the model stack now
-equal, the only remaining gap is upstream of the model:
+This is an inference from measurements, not a byte comparison: the checkpoint that printed
+0.8980 / 0.9363 / 0.9290 no longer exists, so it cannot be compared directly. A difference confined
+to the BatchNorm buffers would produce the same picture, and that is also "different weights".
 
-| | training run | both Dice runs |
-|---|---|---|
-| torch / CUDA / cuDNN | 2.8.0+cu126 / 12.6 / 9.10.2 | same |
-| smp | 0.5.0 | same |
-| numpy | **2.0.2** | **2.1.3** |
-| scipy | **1.15.3** | **1.16.3** |
+#### Two independent traces of the same provenance break
 
-`scipy.ndimage.zoom` resizes every MR slice **and** every ground-truth mask to 240x240, and numpy
-computes the z-score, so a change in either moves both the input and the label. Those versions come
-from the training notebook's own pip output, not from memory. Printing them is why the second run was
-useful at all — the first run wrote only torch and smp into `dice.json`, which was not enough to see
-this.
+- `brats-v2.ipynb` carries `execution_count` 3 on **two different cells**. Within one kernel session
+  that counter is unique and increasing, so the saved notebook mixes the output of more than one
+  session. The figures and the file were not necessarily written by the same run.
+- `brats_unet_model_4channel.pth` has a local mtime of 6 March 2026; `export/unet.onnx` and the first
+  commit are 5 December 2026. The weights file is nine months older than the project that exports it.
 
-Two candidates stay open besides the versions: the committed `.pth` may not be the run that printed
-0.8980 / 0.9363 / 0.9290, and the training evaluated `.pt` files written in an earlier session, which
-may have been preprocessed by a different scipy again. Those files are gone, so that last one is not
-testable.
+#### What was eliminated first, each by measurement rather than by argument
 
-Next, cheapest first:
+- **Conv kernel selection / cuDNN.** The first run used torch 2.11.0+cu130 and the suspicion was that
+  a different cuDNN picks a different convolution kernel and flips pixels whose logits sit near zero.
+  The second run pinned `torch==2.8.0 torchvision==0.23.0` from the cu126 index and landed on the
+  training run's exact stack: torch 2.8.0+cu126, CUDA 12.6, cuDNN 91002, matching the
+  `nvidia-cudnn-cu12==9.10.2.21` in the training notebook's own pip log. The result moved by 6.9e-8
+  for WT and not at all for TC and ET — digit for digit identical. Four orders of magnitude below the
+  gap, so kernel selection is not the cause.
+- **numpy and scipy in the preprocessing.** `scipy.ndimage.zoom` resizes every MR slice and every
+  ground-truth mask, and numpy computes the z-score, so a version change there would move both the
+  input and the label. The training environment had numpy 2.0.2 / scipy 1.15.3 and the Dice runs had
+  2.1.3 / 1.16.3. `HÜCRE A2` in `kaggle/01_prepare_slice.py` measures it directly: with the versions
+  pinned to 2.0.2 / 1.15.3, the reference slice comes out **bit-identical** to the file written on
+  5 December — max abs difference 0.0, 0 of 230400 input values differ, 0 of 172800 mask pixels
+  differ, and the mask counts are still WT 2192 / TC 398 / ET 298. Two scipy releases a year apart
+  give the same output, so "the zoom drifted with the version" is not a mechanism that exists here.
+  Caveats on that measurement: one slice, and `preprocess_slice` returns float16, whose relative
+  resolution is about 1e-3 — a smaller difference would not show. What the model is fed is that
+  float16, which is the quantity that matters.
+- **The slice set and the metric definition.** Test slice count 4053 and the same 16 skipped patients
+  as the notebook printed; the Dice function copied line by line, including the three branches that
+  cause the inflation.
 
-1. Re-run step 1's `HÜCRE A` alone, preprocess `BraTS2021_00262` at `z=54` and compare the tensor
-   against the committed `export/input.npy` with `np.abs(new - old).max()`. That file was written on
-   5 December. A non-zero difference is direct proof that the preprocessing output depends on the
-   environment's versions — which also matters for the Java test, whose reference tensors come from
-   that same preprocessing.
-2. Pin `numpy==2.0.2 scipy==1.15.3` on top of the torch pin and run the full measurement again. If
-   the first column moves towards the training figures, the cause is settled.
+#### A correction to an earlier entry
 
-**What the three columns already say, independently of the reconciliation.** These are arithmetic on
-the measured output, not new measurements:
+The inverse size ordering — WT +0.0037, TC -0.0052, ET -0.0082, largest structure smallest delta —
+was recorded here as a coincidence after the cuDNN hypothesis was ruled out. It is not a coincidence;
+it is what slight over-prediction does under per-slice averaging. Extra predicted pixels barely move
+a large structure's Dice but wreck a small one: a slice with 3 ground-truth pixels and 30 predicted
+pixels scores 2*3/33 = 0.18, while the pooled pixel Dice hardly notices the same pixels. So WT gains
+and ET loses most. What stays ruled out is the cuDNN *explanation* for the ordering, not the ordering
+itself.
+
+#### What the three columns say on their own
+
+Arithmetic on the measured output, independent of everything above:
 
 - 1829 of 4053 slices (45.1%) contain any tumour; 2224 (54.9%) are tumour-free.
 - WT's "tumour slices" and "that channel's slices" columns are identical, 0.8374 at n=1829. They have
@@ -384,9 +440,42 @@ the measured output, not new measurements:
   0.9978 for ET, which means roughly 101 slices got a false-positive WT, 6 a false-positive TC and 5 a
   false-positive ET. The remaining ~2123 slices contribute a free 1.0 each. That is what the 0.9017 in
   column 1 is mostly made of.
-- The honest figure for the model's performance is the tumour-only column: WT 0.8374, TC 0.8346 on its
-  own 1222 slices, ET 0.8065 on its own 1188. ET being lowest matches its 0.806 on the reference slice
-  in step 1.
+- ET being the lowest of the three matches its 0.806 on the reference slice in step 1.
+
+#### A bug in the training notebook, found while reading it
+
+`EarlyStopping` stores its best weights as `model.state_dict().copy()`. That is a shallow copy: the
+dictionary is new but the tensors are the same objects, and the optimizer keeps updating them in
+place. So `best_weights` always equals the current weights and `restore_model` can only ever restore
+the last epoch. The run completed all 20 epochs without triggering early stopping, so nothing was
+restored and the saved file is the last epoch either way — the bug changed nothing here, but the
+"best validation loss" weights the class advertises were never being kept.
+
+### Extra measurement — inference latency (measured)
+Measured with `src/main/java/com/mehmetgokgul/Benchmark.java` on 2026-12-11. The design decisions
+behind it are under "Decisions for later steps" below and were followed as written.
+
+| | measured |
+|---|---|
+| Model load, one cold measurement | 396.163 ms |
+| Inference median of 100 runs | 20.113 ms |
+| Inference p95, nearest-rank | 23.902 ms |
+| min / max of the 100 | 13.522 ms / 28.706 ms |
+
+Machine: AMD Ryzen 5 5600H, 6 cores / 12 logical processors, Windows 11 amd64, OpenJDK 64-Bit Server
+VM 25.0.5.1, onnxruntime 1.32.0 with its own default thread counts left in place. A latency figure
+without the machine beside it says nothing.
+
+Scope, stated because the number invites over-reading: one 240x240 slice, one request at a time, no
+concurrency, no batching. This is not throughput under load.
+
+min and max are reported as the check that the machine was quiet, and they say it was not especially
+quiet — max is 2.1x min on a laptop CPU with background work. That is why the headline figures are
+the median and p95 rather than the mean, which a few slow runs would drag.
+
+A bug the first run caught: `String.format("%.3f", …)` without a locale printed `21,488` for 21.488
+on a Turkish-locale machine. `Locale.ROOT` is now passed explicitly. A measurement whose decimal
+separator depends on the machine's language cannot be pasted into a README.
 
 ### Step 5 — Java loader
 - `TensorLoader.load(path)` reads little-endian float32 (`ByteOrder.LITTLE_ENDIAN` set before `asFloatBuffer()`).
@@ -399,8 +488,8 @@ the measured output, not new measurements:
 - PNG colors follow the original project: WT red, TC green, ET blue; draw WT → TC → ET (ET ⊂ TC ⊂ WT).
 - Extra Dice measurement: three columns — all slices (must reproduce 0.8980 / 0.9363 / 0.9290),
   tumor slices (WT+TC+ET > 0), and per-channel (only slices where that channel's GT is non-empty). Run on GPU.
-  `kaggle/03_measure_dice.py` implements it and has been run twice on Kaggle; see "Extra measurement"
-  above for the figures and for why they are not published yet. The script
+  `kaggle/03_measure_dice.py` implements it and has been run three times on Kaggle; see "Extra
+  measurement" above for the figures and for why column 1 cannot reproduce the notebook. The script
   reuses step 1's `HÜCRE A` preprocessing rather than copying it, rebuilds the same split (first 300
   patients sorted, `random.seed(42)`, 70/15/15) and checks the test slice count against 4053. Its
   `slice_dice` is a line-by-line copy of `compute_clinical_metrics` from `brats-v2.ipynb`, including
@@ -410,7 +499,9 @@ the measured output, not new measurements:
   script says TUTMUYOR rather than printing a number it cannot justify. Results are written to
   `export/dice.json` so the figures get copied into the docs instead of retyped.
 
-- Latency measurement, decided before it is written and not yet written:
+- Latency measurement — **written and run**; see "Extra measurement — inference latency" above for
+  the figures. The decisions below were made before the code existed and were followed as written,
+  so they are left here as the design record rather than rewritten in the past tense:
   - A `Benchmark` class under `src/main/java` with its own `main`, **not** a JUnit test. Surefire
     would run it on every build and in CI, where a shared runner's timings are noise, and a
     benchmark has no pass or fail to report.
@@ -438,7 +529,9 @@ the measured output, not new measurements:
   - Thread count must be stated, not implied: either leave ONNX Runtime's default and print
     `Runtime.getRuntime().availableProcessors()` alongside it, or pin it with
     `SessionOptions.setIntraOpNumThreads(n)`, which needs a constructor on `SegmentationModel` that
-    takes options — something phase 2 will want anyway.
+    takes options — something phase 2 will want anyway. Taken the first way: the default is left in
+    place and the logical processor count is printed next to it. The second way means adding a
+    constructor for a single caller, and phase 2 can add it when it has a reason to.
   - Java has no API for the CPU name. The JVM facts (`os.name`, `os.arch`, `java.version`,
     `java.vm.name`) are printed; the CPU model, core count and logical processor count come from
     `Get-CimInstance Win32_Processor` and are pasted in by hand.
@@ -456,10 +549,12 @@ the measured output, not new measurements:
 
 | Path | What |
 |---|---|
-| `kaggle/01_prepare_slice.py` | Step 1 (cells A–D) |
+| `kaggle/01_prepare_slice.py` | Step 1 (cells A–D), plus cell A2: is the preprocessing version-dependent |
 | `kaggle/02_export_and_verify_onnx.py` | Steps 2–3 (cells E–H, G2 = diagnosis) |
 | `export/input.bin` | `(1,4,240,240)` float32 LE, FLAIR/T1/T1ce/T2 |
 | `export/logits_torch.bin` | PyTorch logits `(1,3,240,240)` float32 LE |
 | `export/logits_onnx.bin` | Python onnxruntime logits, same layout |
 | `export/unet.onnx` | The model |
 | `export/meta.json` | Slice name, shapes, versions |
+| `kaggle/03_measure_dice.py` | Dice in three columns + the three diagnostics (cells I–M) |
+| `src/main/java/com/mehmetgokgul/Benchmark.java` | Latency: model load, 10 warm-up + 100 timed runs |
