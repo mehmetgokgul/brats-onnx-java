@@ -2,12 +2,12 @@
 
 ## Where we are
 
-- **Progress:** 10 of 12 phase-1 items (83%), 10 of 19 overall (53%). These count items, not effort:
+- **Progress:** 11 of 12 phase-1 items (92%), 11 of 19 overall (58%). These count items, not effort:
   phase 2 is a whole Spring Boot service, and step 18 (Docker) is optional. Update the two counts
   whenever a row in the plan table flips to ✅.
-- **Done:** steps 1–10 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG, split into classes, JUnit 5 test).
-- **Next:** step 11 — the README. The suite is 12 tests across `LogitsTest`, `MaskWriterTest` and
-  `SegmentationModelTest`.
+- **Done:** steps 1–11 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG, split into classes, JUnit 5 test, README).
+- **Next:** the extra Dice measurement, then phase 2. The suite is 12 tests across `LogitsTest`,
+  `MaskWriterTest` and `SegmentationModelTest`.
 
 ## Plan
 
@@ -26,7 +26,7 @@ Phase 1 — core (Java + ONNX Runtime, no Spring)
 | 9   | Split into classes (`TensorLoader`, `SegmentationModel`, `MaskWriter`) | ✅      |
 | 10  | JUnit 5 test (three checks, see below)                                 | ✅      |
 | —   | Extra measurement: Dice on tumor-only slices vs all slices             |        |
-| 11  | README                                                                 |        |
+| 11  | README                                                                 | ✅      |
 
 Phase 2 — Spring Boot REST service (the core test is green, so this is next after the README): steps 12–17, Docker optional (18).
 
@@ -207,6 +207,19 @@ Phase 2 — Spring Boot REST service (the core test is green, so this is next af
 - Result: `Tests run: 3, Failures: 0, Errors: 0, Skipped: 0` at this point, 12 after the review
   pass below. `-Xlint:all` stays clean for
   `src/test/java` too, since the compiler plugin's `compilerArgs` apply to `testCompile` as well.
+
+### Step 11 — README
+- Every figure in it is traceable: the four comparison numbers come from the test run and from
+  `Main`'s console output, the slice facts and Dice figures from step 1 above, the noise diagnosis
+  from steps 2–3, and the version list from the environment notes.
+- The training run's overall Dice (0.8980 / 0.9363 / 0.9290) is listed under "Still open", not as a
+  result, because it has not been re-measured here.
+- The mutation table is the part worth keeping: it lists each deliberate break and the test that
+  caught it, so the claim is "these tests fail when the code is wrong", not "these tests pass".
+- `docs/mask.png` is a copy of `out/mask.png` so the README can show it (`out/` is gitignored). It is
+  derived from BraTS data, so the licence section covers it alongside the tensors and the weights.
+- The green channel being nearly invisible is called out in the README itself: without that note the
+  image reads as a missing channel rather than as ET covering TC.
 
 ### Review pass after step 10
 A scan of the whole project turned up no wrong results, no off-by-one and no resource leak. What it
