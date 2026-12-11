@@ -261,7 +261,8 @@ and recorded here; each fix was checked by breaking it on purpose first.
   constructor, like `Logits` and `MaskWriter`; the step 9 table no longer credits `SegmentationModel`
   with checking the input length, which `OnnxTensor.createTensor` does.
 
-Two items deliberately left for later:
+Four items deliberately left for later. None of them blocks phase 2; the cheapest first is
+`export/dice.json`, which buys provenance in minutes.
 
 - **`TensorLoader` drops a trailing partial float.** `asFloatBuffer()` takes whole floats only, so a
   file whose size is not a multiple of 4 loses its last 1-3 bytes without complaint. A truncated file
@@ -273,6 +274,15 @@ Two items deliberately left for later:
   property, and the static value in `pom.xml` would override it, leaving coverage silently at 0. When
   coverage is added for the 80% target, it has to read
   `<argLine>@{argLine} --enable-native-access=ALL-UNNAMED</argLine>`.
+- **Coverage has never been measured.** There is no JaCoCo in `pom.xml`, so the 80% target is a
+  target and not a figure: the project knows it has 12 tests and does not know what fraction of the
+  code they touch. Adding JaCoCo is what forces the `argLine` fix above, so the two are one job.
+- **`export/dice.json` was never brought back from Kaggle.** `kaggle/03_measure_dice.py` writes every
+  figure and the full environment to that file precisely so the numbers get copied rather than
+  retyped, and then the file was left in `/kaggle/working`. So the Dice table in this log and in the
+  README was transcribed from the notebook output by hand — the exact step the script exists to
+  avoid, and the one place in the project where a published number has no committed source. Download
+  the last run's `dice.json`, commit it under `export/`, and the figures have provenance again.
 
 ### Continuous integration
 - `.github/workflows/ci.yml`: `ubuntu-latest`, Temurin JDK 25, `./mvnw -B --no-transfer-progress
