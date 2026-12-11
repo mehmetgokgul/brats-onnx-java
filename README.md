@@ -177,7 +177,9 @@ with its default thread counts left in place. 10 warm-up runs discarded, then 10
 not throughput under load, and the figure means nothing without the machine next to it. JMH was not
 used: the measurement is one call of tens of milliseconds, so warm-up plus a consumed result is
 proportionate. `max` is 2.1x `min`, which is a laptop CPU with background work, and why the headline
-is the median rather than the mean.
+is the median rather than the mean. The median itself moves by about 2 ms between runs on this same
+machine — a second run put it at 17.8 ms — while the output does not move at all, both runs consuming
+320650 positive logits.
 
 Written in [`Benchmark.java`](src/main/java/com/mehmetgokgul/Benchmark.java) as a `main` rather than a
 test: Surefire would run it on every build and in CI, where a shared runner's timings are noise, and a
