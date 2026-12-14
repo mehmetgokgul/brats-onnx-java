@@ -235,7 +235,7 @@ kaggle/
 ├── 01_prepare_slice.py            reference slice + PyTorch logits (step 1)
 ├── 02_export_and_verify_onnx.py   ONNX export + verification (steps 2-3)
 └── 03_measure_dice.py             Dice in three columns + three provenance diagnostics
-export/                            unet.onnx · input.bin · logits_torch.bin · logits_onnx.bin · meta.json
+export/                            unet.onnx · input.bin · logits_torch.bin · logits_onnx.bin · meta.json · dice.json
 docs/progress.md                   step-by-step log: measurements, decisions, dead ends
 ```
 
@@ -301,12 +301,10 @@ are in [`docs/progress.md`](docs/progress.md).
 ## Still open
 
 - Phase 2: the Spring Boot REST service around the verified path.
-- Four items are recorded in [`docs/progress.md`](docs/progress.md), none of them blocking phase 2:
-  `export/dice.json` is still sitting in `/kaggle/working`, so the published Dice figures were
-  transcribed by hand rather than read from a committed file; `TensorLoader` silently drops a
-  trailing partial float on a file whose size is not a multiple of 4; coverage has never been
-  measured, because there is no JaCoCo in `pom.xml`; and the surefire `argLine` will need
-  `@{argLine}` as soon as JaCoCo is added, or coverage reports 0 without saying why.
+- Three items are recorded in [`docs/progress.md`](docs/progress.md), none of them blocking phase 2:
+  `TensorLoader` silently drops a trailing partial float on a file whose size is not a multiple of 4;
+  coverage has never been measured, because there is no JaCoCo in `pom.xml`; and the surefire
+  `argLine` will need `@{argLine}` as soon as JaCoCo is added, or coverage reports 0 without saying why.
 - The checkpoint that produced the training notebook's reported Dice is gone, so those figures can
   never be tied back to a file. Retraining would produce a *third* checkpoint and fix nothing unless
   the notebook is hardened first — evaluate the checkpoint reloaded from disk rather than the model

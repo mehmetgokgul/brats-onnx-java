@@ -1,0 +1,150 @@
+{
+  "environment": {
+    "device": "cuda",
+    "gpu": "Tesla T4",
+    "torch_version": "2.11.0+cu130",
+    "torch_cuda_version": "13.0",
+    "cudnn_version": 92700,
+    "numpy_version": "2.1.3",
+    "scipy_version": "1.16.3",
+    "nibabel_version": "5.4.2",
+    "smp_version": "0.5.0"
+  },
+  "test_slices": 4053,
+  "skipped_patients": [
+    "BraTS2021_00212",
+    "BraTS2021_00060",
+    "BraTS2021_00097",
+    "BraTS2021_00031",
+    "BraTS2021_00072",
+    "BraTS2021_00242",
+    "BraTS2021_00005",
+    "BraTS2021_00019",
+    "BraTS2021_00070",
+    "BraTS2021_00021",
+    "BraTS2021_00022",
+    "BraTS2021_00304",
+    "BraTS2021_00064",
+    "BraTS2021_00078",
+    "BraTS2021_00018",
+    "BraTS2021_00088"
+  ],
+  "threshold": "sigmoid(logit) > 0.5",
+  "dice_definition": "brats-v2.ipynb compute_clinical_metrics, per slice, per channel",
+  "rows": [
+    {
+      "region": "WT",
+      "all_slices": {
+        "dice": 0.9017204148362946,
+        "std": 0.2428053740781505,
+        "n": 4053
+      },
+      "gt_pixels_total": 6881062.0,
+      "tumor_slices": {
+        "dice": 0.8374373107334618,
+        "n": 1829
+      },
+      "channel_slices": {
+        "dice": 0.8374373107334618,
+        "n": 1829
+      },
+      "training_run": 0.898,
+      "gt_pixels_training_ci": [
+        6875127.17060069,
+        7095622.19259931
+      ],
+      "gt_pixels_verdict": "TUTUYOR",
+      "training_run_std": 0.248,
+      "pooled": {
+        "f1": 0.9368210844899238,
+        "precision": 0.9440764273871198,
+        "recall": 0.9296764075080272,
+        "true_positive_pixels": 6397161.0,
+        "predicted_pixels": 6776105.0,
+        "gt_pixels": 6881062.0
+      },
+      "training_run_pooled": {
+        "f1": 0.9351,
+        "precision": 0.9547,
+        "recall": 0.9162,
+        "support": 14961
+      }
+    },
+    {
+      "region": "TC",
+      "all_slices": {
+        "dice": 0.9311413902096256,
+        "std": 0.20858605659009918,
+        "n": 4053
+      },
+      "gt_pixels_total": 2488992.0,
+      "tumor_slices": {
+        "dice": 0.8506922113283831,
+        "n": 1829
+      },
+      "channel_slices": {
+        "dice": 0.8346285225201415,
+        "n": 1222
+      },
+      "training_run": 0.9363,
+      "gt_pixels_training_ci": [
+        2423995.7443802217,
+        2556953.1964197787
+      ],
+      "gt_pixels_verdict": "TUTUYOR",
+      "training_run_std": 0.1975,
+      "pooled": {
+        "f1": 0.9207271110688241,
+        "precision": 0.9402504133629738,
+        "recall": 0.9019980779367712,
+        "true_positive_pixels": 2245066.0,
+        "predicted_pixels": 2387732.0,
+        "gt_pixels": 2488992.0
+      },
+      "training_run_pooled": {
+        "f1": 0.9136,
+        "precision": 0.9482,
+        "recall": 0.8815,
+        "support": 5334
+      }
+    },
+    {
+      "region": "ET",
+      "all_slices": {
+        "dice": 0.9208242185508727,
+        "std": 0.21070068748588797,
+        "n": 4053
+      },
+      "gt_pixels_total": 1592257.0,
+      "tumor_slices": {
+        "dice": 0.8272829730927757,
+        "n": 1829
+      },
+      "channel_slices": {
+        "dice": 0.8064819509988945,
+        "n": 1188
+      },
+      "training_run": 0.929,
+      "gt_pixels_training_ci": [
+        1560472.4784413364,
+        1667712.8399586636
+      ],
+      "gt_pixels_verdict": "TUTUYOR",
+      "training_run_std": 0.1943,
+      "pooled": {
+        "f1": 0.8881949268318794,
+        "precision": 0.8610821995922837,
+        "recall": 0.9170705482846048,
+        "true_positive_pixels": 1460212.0,
+        "predicted_pixels": 1695787.0,
+        "gt_pixels": 1592257.0
+      },
+      "training_run_pooled": {
+        "f1": 0.8885,
+        "precision": 0.8687,
+        "recall": 0.9092,
+        "support": 3457
+      }
+    }
+  ]
+}
