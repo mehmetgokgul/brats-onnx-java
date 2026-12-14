@@ -301,10 +301,11 @@ are in [`docs/progress.md`](docs/progress.md).
 ## Still open
 
 - Phase 2: the Spring Boot REST service around the verified path.
-- Three items are recorded in [`docs/progress.md`](docs/progress.md), none of them blocking phase 2:
-  `TensorLoader` silently drops a trailing partial float on a file whose size is not a multiple of 4;
-  coverage has never been measured, because there is no JaCoCo in `pom.xml`; and the surefire
-  `argLine` will need `@{argLine}` as soon as JaCoCo is added, or coverage reports 0 without saying why.
+- Two items are recorded in [`docs/progress.md`](docs/progress.md), neither blocking phase 2:
+  `TensorLoader` silently drops a trailing partial float on a file whose size is not a multiple of 4,
+  to be fixed when phase 2 reads files this project did not generate; and coverage, which is measured
+  at 54.7% against a target of 80%. `Benchmark` and `Main` have no tests and account for most of the
+  gap, and the build does not enforce the target yet.
 - The checkpoint that produced the training notebook's reported Dice is gone, so those figures can
   never be tied back to a file. Retraining would produce a *third* checkpoint and fix nothing unless
   the notebook is hardened first — evaluate the checkpoint reloaded from disk rather than the model
