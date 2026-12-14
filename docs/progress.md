@@ -2,14 +2,19 @@
 
 ## Where we are
 
-- **Progress:** 12 of 12 phase-1 items (100%), 12 of 19 overall (63%). These count items, not effort:
-  phase 2 is a whole Spring Boot service, and step 18 (Docker) is optional. Update the two counts
-  whenever a row in the plan table flips to ✅. The latency measurement is done but is not one of the
-  19: it was never a planned row, it is an extra measurement like the Dice one, and inventing a row
-  for it after the fact would make the percentages mean something different than they did yesterday.
+- **Progress:** 12 of 12 phase-1 items (100%), 12 of 21 overall (57%). These count items, not effort:
+  phase 2 is a whole Spring Boot service, and step 20 (springdoc or Docker) is optional. Update the
+  two counts whenever a row in the plan table flips to ✅. The latency measurement is done but is not
+  one of the 21: it was never a planned row, it is an extra measurement like the Dice one, and
+  inventing a row for it after the fact would make the percentages mean something different than they
+  did yesterday.
+- **The total moved from 19 to 21 on purpose.** Phase 2 was planned in detail before its first line of
+  code and came out as steps 12–19 plus an optional 20, where the earlier outline had 12–17 plus an
+  optional 18. Nothing was done and nothing was dropped; the same work is split into eight rows instead
+  of six, so 12 of 19 (63%) became 12 of 21 (57%) without any step changing status.
 - **Done:** steps 1–11 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG, split into classes, JUnit 5 test, README).
-- **Next:** phase 2, the Spring Boot REST service around the verified path (steps 12-17, Docker
-  optional at 18). Phase 1 is closed: the Dice measurement is resolved and published (the training
+- **Next:** phase 2, the Spring Boot REST service around the verified path (steps 12–19, springdoc
+  or Docker optional at 20). Phase 1 is closed: the Dice measurement is resolved and published (the training
   notebook's figures belong to a different checkpoint, proven under "Extra measurement" below), and
   the latency measurement is written and run. The suite is 12 tests across `LogitsTest`,
   `MaskWriterTest` and `SegmentationModelTest`, green locally and in CI on JDK 25.
@@ -33,7 +38,19 @@ Phase 1 — core (Java + ONNX Runtime, no Spring)
 | —   | Extra measurement: Dice on tumor-only slices vs all slices             | ✅      |
 | 11  | README                                                                 | ✅      |
 
-Phase 2 — Spring Boot REST service (phase 1 is closed, so this is what is next): steps 12–17, Docker optional (18).
+Phase 2 — Spring Boot REST service (phase 1 is closed, so this is what is next)
+
+| #   | Step                                                                          | Status |
+| --- | ----------------------------------------------------------------------------- | ------ |
+| 12  | Spring Boot 4.2.0 in the existing Maven project (parent, webmvc starters)     | ⬜      |
+| 13  | Model loaded once at startup as a bean, session closed on shutdown            | ⬜      |
+| 14  | `MaskWriter` paints onto a given image; `write` and its PNG unchanged         | ⬜      |
+| 15  | `OverlayRenderer`: FLAIR as grey, mask painted on top                         | ⬜      |
+| 16  | `POST /api/segment` (multipart `slice` → PNG) and `GET /api/health`           | ⬜      |
+| 17  | Errors: 400 for bad input, 500 without engine detail, `ProblemDetail` bodies  | ⬜      |
+| 18  | Tests: controller (MockMvc), HTTP path against PyTorch, coverage re-measured  | ⬜      |
+| 19  | README and progress log for phase 2                                           | ⬜      |
+| 20  | Optional: springdoc-openapi or a Dockerfile, not both                         | ⬜      |
 
 Not plan rows, recorded under "Results so far": the Dice measurement in three columns, and the
 inference latency measurement (`Benchmark.java`).
