@@ -2,7 +2,7 @@
 
 ## Where we are
 
-- **Progress:** 12 of 12 phase-1 items (100%), 12 of 21 overall (57%). These count items, not effort:
+- **Progress:** 12 of 12 phase-1 items (100%), 13 of 21 overall (62%). These count items, not effort:
   phase 2 is a whole Spring Boot service, and step 20 (springdoc or Docker) is optional. Update the
   two counts whenever a row in the plan table flips to ✅. The latency measurement is done but is not
   one of the 21: it was never a planned row, it is an extra measurement like the Dice one, and
@@ -13,7 +13,7 @@
   optional 18. Nothing was done and nothing was dropped; the same work is split into eight rows instead
   of six, so 12 of 19 (63%) became 12 of 21 (57%) without any step changing status.
 - **Done:** steps 1–11 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG, split into classes, JUnit 5 test, README).
-- **Next:** phase 2, the Spring Boot REST service around the verified path (steps 12–19, springdoc
+- **Next:** phase 2, the Spring Boot REST service around the verified path (step 12 done, steps 13–19 next, springdoc
   or Docker optional at 20). Phase 1 is closed: the Dice measurement is resolved and published (the training
   notebook's figures belong to a different checkpoint, proven under "Extra measurement" below), and
   the latency measurement is written and run. The suite is 12 tests across `LogitsTest`,
@@ -42,7 +42,7 @@ Phase 2 — Spring Boot REST service (phase 1 is closed, so this is what is next
 
 | #   | Step                                                                          | Status |
 | --- | ----------------------------------------------------------------------------- | ------ |
-| 12  | Spring Boot 4.2.0 in the existing Maven project (parent, webmvc starters)     | ⬜      |
+| 12  | Spring Boot 4.2.0 in the existing Maven project (parent, webmvc starters)     | ✅      |
 | 13  | Model loaded once at startup as a bean, session closed on shutdown            | ⬜      |
 | 14  | `MaskWriter` paints onto a given image; `write` and its PNG unchanged         | ⬜      |
 | 15  | `OverlayRenderer`: FLAIR as grey, mask painted on top                         | ⬜      |
