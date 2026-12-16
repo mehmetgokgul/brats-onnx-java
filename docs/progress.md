@@ -2,9 +2,10 @@
 
 ## Where we are
 
-- **Progress:** 12 of 12 phase-1 items (100%), 13 of 21 overall (62%). These count items, not effort:
+- **Progress:** `█████████████░░░░░░░░` **62%**, 13 of 21 plan rows done (phase 1: 11 of 11, phase 2: 2
+  of 9). The bar is 21 characters wide, one per row, filled for each ✅ in the plan table. These count items, not effort:
   phase 2 is a whole Spring Boot service, and step 20 (springdoc or Docker) is optional. Update the
-  two counts whenever a row in the plan table flips to ✅. The latency measurement is done but is not
+  bar, the percentage and the counts whenever a row in the plan table flips to ✅. The latency measurement is done but is not
   one of the 21: it was never a planned row, it is an extra measurement like the Dice one, and
   inventing a row for it after the fact would make the percentages mean something different than they
   did yesterday.
@@ -13,7 +14,7 @@
   optional 18. Nothing was done and nothing was dropped; the same work is split into eight rows instead
   of six, so 12 of 19 (63%) became 12 of 21 (57%) without any step changing status.
 - **Done:** steps 1–11 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG, split into classes, JUnit 5 test, README).
-- **Next:** phase 2, the Spring Boot REST service around the verified path (step 12 done, steps 13–19 next, springdoc
+- **Next:** phase 2, the Spring Boot REST service around the verified path (steps 12–13 done, steps 14–19 next, springdoc
   or Docker optional at 20). Phase 1 is closed: the Dice measurement is resolved and published (the training
   notebook's figures belong to a different checkpoint, proven under "Extra measurement" below), and
   the latency measurement is written and run. The suite is 12 tests across `LogitsTest`,
@@ -43,7 +44,7 @@ Phase 2 — Spring Boot REST service (phase 1 is closed, so this is what is next
 | #   | Step                                                                          | Status |
 | --- | ----------------------------------------------------------------------------- | ------ |
 | 12  | Spring Boot 4.2.0 in the existing Maven project (parent, webmvc starters)     | ✅      |
-| 13  | Model loaded once at startup as a bean, session closed on shutdown            | ⬜      |
+| 13  | Model loaded once at startup as a bean, session closed on shutdown            | ✅      |
 | 14  | `MaskWriter` paints onto a given image; `write` and its PNG unchanged         | ⬜      |
 | 15  | `OverlayRenderer`: FLAIR as grey, mask painted on top                         | ⬜      |
 | 16  | `POST /api/segment` (multipart `slice` → PNG) and `GET /api/health`           | ⬜      |
@@ -54,6 +55,28 @@ Phase 2 — Spring Boot REST service (phase 1 is closed, so this is what is next
 
 Not plan rows, recorded under "Results so far": the Dice measurement in three columns, and the
 inference latency measurement (`Benchmark.java`).
+
+## Still open
+
+Work deliberately left for later. None of it blocks the next step.
+
+- **Concurrent `Run()` on one session: no official sentence found yet.** Step 13 shares one
+  `SegmentationModel` between all requests and takes no lock. The only primary source so far is a
+  maintainer comment in GitHub issue #20599; a search found third-party mirrors of the C# docs and a
+  Java wrapper's docs saying the same, and no sentence on onnxruntime.ai itself. Look once more at the
+  official Java API docs. If there is none, this line stays as it is: the claim rests on a maintainer
+  comment, not on documentation.
+- **`TensorLoader` drops a trailing partial float** (details under "Two items deliberately left for later"). Planned for step 16,
+  when the service reads bytes this project did not generate.
+- **Coverage is 54.7%, the target is 80%.** Re-measure at step 18, then decide whether to enforce it
+  with the JaCoCo `check` goal.
+- **The training run's overall Dice (0.8980 / 0.9363 / 0.9290)** has not been re-measured here; see
+  "Extra measurement — Dice in three columns".
+- **Mockito self-attach warning on JDK 25** is accepted for now. Do not touch `argLine` for it.
+- **`/api/health` answering means the model loaded**, because a failed bean stops startup. It does not
+  prove that inference works. Say so in the step 16 notes.
+- **Step 13 not checked after the fact:** `out/mask.png` from `Main` was not compared byte for byte
+  with the earlier file. `Main` was not touched, so no difference is expected.
 
 ## Results so far
 
@@ -300,6 +323,19 @@ left in `/kaggle/working`, so the Dice table was first transcribed by hand, is n
 surefire `argLine` now reads `@{argLine} --enable-native-access=ALL-UNNAMED`, so the JaCoCo agent
 attaches; the log shows `argLine set to -javaagent:…org.jacoco.agent-0.8.14-runtime.jar`, and coverage
 is recorded instead of sitting silently at 0.
+
+### Step 13 — model as a Spring bean
+- `com.mehmetgokgul.api.ModelConfig` is a separate `@Configuration` with one `@Bean`,
+  `segmentationModel`. It is not on `BratsApiApplication`, so a later `@WebMvcTest` will not load
+  ONNX Runtime. The model path comes from `brats.model-path` in `application.properties`
+  (`export/unet.onnx`, relative to the working directory, so run from the project root).
+- No `destroyMethod` is set: Spring infers `close()` on a bean that is `AutoCloseable`. Checked with a
+  temporary `println` in `close()`: it printed once after `Graceful shutdown complete` on Ctrl+C.
+  The `println` was removed afterwards.
+- Failure path checked: starting with `--brats.model-path=export/nope.onnx` stops the app with
+  `InferenceException: Could not load the ONNX model from export/nope.onnx`.
+- Starting normally: `Tomcat started on port 8080`, and `mvnw test` stays green.
+- No lock around `infer`; the evidence for that is listed under "Still open".
 
 ### Continuous integration
 - `.github/workflows/ci.yml`: `ubuntu-latest`, Temurin JDK 25, `./mvnw -B --no-transfer-progress
