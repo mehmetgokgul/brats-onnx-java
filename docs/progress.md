@@ -2,7 +2,7 @@
 
 ## Where we are
 
-- **Progress:** `██████████████░░░░░░░` **67%**, 14 of 21 plan rows done (phase 1: 11 of 11, phase 2: 3
+- **Progress:** `███████████████░░░░░░` **71%**, 15 of 21 plan rows done (phase 1: 11 of 11, phase 2: 4
   of 9). The bar is 21 characters wide, one per row, filled for each ✅ in the plan table. These count items, not effort:
   phase 2 is a whole Spring Boot service, and step 20 (springdoc or Docker) is optional. Update the
   bar, the percentage and the counts whenever a row in the plan table flips to ✅. The latency measurement is done but is not
@@ -14,11 +14,11 @@
   optional 18. Nothing was done and nothing was dropped; the same work is split into eight rows instead
   of six, so 12 of 19 (63%) became 12 of 21 (57%) without any step changing status.
 - **Done:** steps 1–11 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG, split into classes, JUnit 5 test, README).
-- **Next:** phase 2, the Spring Boot REST service around the verified path (steps 12–14 done, steps 15–19 next, springdoc
+- **Next:** phase 2, the Spring Boot REST service around the verified path (steps 12–15 done, steps 16–19 next, springdoc
   or Docker optional at 20). Phase 1 is closed: the Dice measurement is resolved and published (the training
   notebook's figures belong to a different checkpoint, proven under "Extra measurement" below), and
-  the latency measurement is written and run. The suite is 14 tests across `LogitsTest`,
-  `MaskWriterTest` and `SegmentationModelTest`, green locally and in CI on JDK 25.
+  the latency measurement is written and run. The suite is 21 tests across `LogitsTest`,
+  `MaskWriterTest`, `OverlayRendererTest` and `SegmentationModelTest`, green locally and in CI on JDK 25.
 
 ## Plan
 
@@ -46,7 +46,7 @@ Phase 2 — Spring Boot REST service (phase 1 is closed, so this is what is next
 | 12  | Spring Boot 4.2.0 in the existing Maven project (parent, webmvc starters)     | ✅      |
 | 13  | Model loaded once at startup as a bean, session closed on shutdown            | ✅      |
 | 14  | `MaskWriter` paints onto a given image; `write` and its PNG unchanged         | ✅      |
-| 15  | `OverlayRenderer`: FLAIR as grey, mask painted on top                         | ⬜      |
+| 15  | `OverlayRenderer`: FLAIR as grey, mask painted on top                         | ✅      |
 | 16  | `POST /api/segment` (multipart `slice` → PNG) and `GET /api/health`           | ⬜      |
 | 17  | Errors: 400 for bad input, 500 without engine detail, `ProblemDetail` bodies  | ⬜      |
 | 18  | Tests: controller (MockMvc), HTTP path against PyTorch, coverage re-measured  | ⬜      |
@@ -75,6 +75,8 @@ Work deliberately left for later. None of it blocks the next step.
 - **Mockito self-attach warning on JDK 25** is accepted for now. Do not touch `argLine` for it.
 - **`/api/health` answering means the model loaded**, because a failed bean stops startup. It does not
   prove that inference works. Say so in the step 16 notes.
+- **README still says 12 tests and its structure list lacks `OverlayRenderer`.** The suite is 21 now.
+  Fix at step 19; the three step 15 mutations are already in the README table.
 - **Step 13 not checked after the fact:** `out/mask.png` from `Main` was not compared byte for byte
   with the earlier file. `Main` was not touched, so no difference is expected.
 
@@ -348,6 +350,41 @@ is recorded instead of sitting silently at 0.
   tests pass unedited.
 - `out/mask.png` from `Main` is byte-identical before and after (`cmp` printed nothing, both 614
   bytes). The "before" file was made by stashing the change and running the previous code.
+- Coverage was not re-measured; the 54.7% under "Still open" is still the step 12 figure.
+
+### Step 15 — OverlayRenderer
+- `OverlayRenderer.render(float[] flair, boolean[] mask, int width, int height)` returns a
+  `BufferedImage`: the FLAIR plane as grey, with the mask painted on top by `MaskWriter.paint`. It is
+  package-private in the core package, a `final` class with a private constructor like `MaskWriter`.
+  It takes the FLAIR plane only, not the 4-channel input, so it does not know the tensor layout; step
+  16 slices channel 0 out. It returns an image, not a file, because PNG encoding belongs to the HTTP
+  response in step 16.
+- Grey is min-max over the slice: `round((v - min) / (max - min) * 255)`, packed as
+  `g<<16 | g<<8 | g`. The background is black, so the brain looks slightly dim; percentile clipping
+  would look better and nobody asked for it.
+- A FLAIR plane of the wrong length throws `IllegalArgumentException` naming both numbers. The mask
+  length check is not repeated: it lives in `paint`, and a test proves `render` goes through it.
+- Paint is solid, no alpha, in the order WT, TC, ET, exactly as `write` does.
+- Seven tests added (21 in total, all green). Written first and run red against a stub that threw
+  `UnsupportedOperationException`: 7 failed, the other 14 stayed green. The image is 4x2, not square.
+  Expected greys are hardcoded literals (0, 36, 73, 109, 146, 182, 219, 255), not recomputed with the
+  formula.
+- **The constant-plane test cannot catch removal of its own guard.** With `min == max` the formula
+  gives `0f/0f` = NaN, `NaN * 255` = NaN and `Math.round(NaN)` = 0, which is black, the intended
+  result. Deleting the `max > min` check leaves `constantPlaneRendersBlackWithoutThrowing` green.
+  The guard stays for explicit intent and the test is a regression test (does not throw, renders
+  black). `constantPlaneStillGetsTheMaskPainted` guards the other risk, an early return that skips
+  `paint`.
+- Mutations, each applied, run and reverted:
+
+| Mutation | Caught by |
+|---|---|
+| `row*width+col` → `col*height+row` in the grey loop | `greyScaleIsExactOnA4x2Image` (6 pixels), `maskedPixelGetsTheChannelColourAndOthersKeepTheirGrey` |
+| remove the `MaskWriter.paint` call | `constantPlaneStillGetsTheMaskPainted`, `innerRegionWinsWhereChannelsOverlap`, `maskedPixelGetsTheChannelColourAndOthersKeepTheirGrey`, `rejectsMaskOfTheWrongLength` |
+| pack `(g<<16)\|(g<<8)` instead of all three channels | `greyScaleIsExactOnA4x2Image` (7 pixels), `maskedPixelGetsTheChannelColourAndOthersKeepTheirGrey` |
+
+- NaN and Inf in `flair` are not checked here. Min and max would become NaN and the grey is garbage.
+  Step 16 rejects them at the API boundary with a 400, as agreed.
 - Coverage was not re-measured; the 54.7% under "Still open" is still the step 12 figure.
 
 ### Continuous integration
