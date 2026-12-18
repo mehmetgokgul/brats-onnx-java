@@ -217,6 +217,9 @@ only ever been green has not been shown to test anything:
 | `TumorChannel` constants reordered, paint order read from `values()` | same test, on the overlapping pixel |
 | tolerance against PyTorch set to 1e-9 | `javaLogitsMatchPyTorchWithinTheAcceptanceCriterion` |
 | a reference `.bin` path pointed at a missing file | the `@BeforeAll` file check, with the absolute path |
+| `OverlayRenderer`: `row*width+col` → `col*height+row` in the grey loop | `greyScaleIsExactOnA4x2Image` |
+| `OverlayRenderer`: the `MaskWriter.paint` call removed | `maskedPixelGetsTheChannelColourAndOthersKeepTheirGrey`, `innerRegionWinsWhereChannelsOverlap` |
+| `OverlayRenderer`: one channel dropped when packing the grey | `greyScaleIsExactOnA4x2Image` |
 
 ## Project structure
 

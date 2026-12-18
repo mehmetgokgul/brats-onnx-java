@@ -2,17 +2,23 @@
 
 ## Where we are
 
-- **Progress:** 12 of 12 phase-1 items (100%), 12 of 19 overall (63%). These count items, not effort:
-  phase 2 is a whole Spring Boot service, and step 18 (Docker) is optional. Update the two counts
-  whenever a row in the plan table flips to ✅. The latency measurement is done but is not one of the
-  19: it was never a planned row, it is an extra measurement like the Dice one, and inventing a row
-  for it after the fact would make the percentages mean something different than they did yesterday.
+- **Progress:** `███████████████░░░░░░` **71%**, 15 of 21 plan rows done (phase 1: 11 of 11, phase 2: 4
+  of 9). The bar is 21 characters wide, one per row, filled for each ✅ in the plan table. These count items, not effort:
+  phase 2 is a whole Spring Boot service, and step 20 (springdoc or Docker) is optional. Update the
+  bar, the percentage and the counts whenever a row in the plan table flips to ✅. The latency measurement is done but is not
+  one of the 21: it was never a planned row, it is an extra measurement like the Dice one, and
+  inventing a row for it after the fact would make the percentages mean something different than they
+  did yesterday.
+- **The total moved from 19 to 21 on purpose.** Phase 2 was planned in detail before its first line of
+  code and came out as steps 12–19 plus an optional 20, where the earlier outline had 12–17 plus an
+  optional 18. Nothing was done and nothing was dropped; the same work is split into eight rows instead
+  of six, so 12 of 19 (63%) became 12 of 21 (57%) without any step changing status.
 - **Done:** steps 1–11 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG, split into classes, JUnit 5 test, README).
-- **Next:** phase 2, the Spring Boot REST service around the verified path (steps 12-17, Docker
-  optional at 18). Phase 1 is closed: the Dice measurement is resolved and published (the training
+- **Next:** phase 2, the Spring Boot REST service around the verified path (steps 12–15 done, steps 16–19 next, springdoc
+  or Docker optional at 20). Phase 1 is closed: the Dice measurement is resolved and published (the training
   notebook's figures belong to a different checkpoint, proven under "Extra measurement" below), and
-  the latency measurement is written and run. The suite is 12 tests across `LogitsTest`,
-  `MaskWriterTest` and `SegmentationModelTest`, green locally and in CI on JDK 25.
+  the latency measurement is written and run. The suite is 21 tests across `LogitsTest`,
+  `MaskWriterTest`, `OverlayRendererTest` and `SegmentationModelTest`, green locally and in CI on JDK 25.
 
 ## Plan
 
@@ -33,10 +39,46 @@ Phase 1 — core (Java + ONNX Runtime, no Spring)
 | —   | Extra measurement: Dice on tumor-only slices vs all slices             | ✅      |
 | 11  | README                                                                 | ✅      |
 
-Phase 2 — Spring Boot REST service (phase 1 is closed, so this is what is next): steps 12–17, Docker optional (18).
+Phase 2 — Spring Boot REST service (phase 1 is closed, so this is what is next)
+
+| #   | Step                                                                          | Status |
+| --- | ----------------------------------------------------------------------------- | ------ |
+| 12  | Spring Boot 4.2.0 in the existing Maven project (parent, webmvc starters)     | ✅      |
+| 13  | Model loaded once at startup as a bean, session closed on shutdown            | ✅      |
+| 14  | `MaskWriter` paints onto a given image; `write` and its PNG unchanged         | ✅      |
+| 15  | `OverlayRenderer`: FLAIR as grey, mask painted on top                         | ✅      |
+| 16  | `POST /api/segment` (multipart `slice` → PNG) and `GET /api/health`           | ⬜      |
+| 17  | Errors: 400 for bad input, 500 without engine detail, `ProblemDetail` bodies  | ⬜      |
+| 18  | Tests: controller (MockMvc), HTTP path against PyTorch, coverage re-measured  | ⬜      |
+| 19  | README and progress log for phase 2                                           | ⬜      |
+| 20  | Optional: springdoc-openapi or a Dockerfile, not both                         | ⬜      |
 
 Not plan rows, recorded under "Results so far": the Dice measurement in three columns, and the
 inference latency measurement (`Benchmark.java`).
+
+## Still open
+
+Work deliberately left for later. None of it blocks the next step.
+
+- **Concurrent `Run()` on one session: no official sentence found yet.** Step 13 shares one
+  `SegmentationModel` between all requests and takes no lock. The only primary source so far is a
+  maintainer comment in GitHub issue #20599; a search found third-party mirrors of the C# docs and a
+  Java wrapper's docs saying the same, and no sentence on onnxruntime.ai itself. Look once more at the
+  official Java API docs. If there is none, this line stays as it is: the claim rests on a maintainer
+  comment, not on documentation.
+- **`TensorLoader` drops a trailing partial float** (details under "Two items deliberately left for later"). Planned for step 16,
+  when the service reads bytes this project did not generate.
+- **Coverage is 54.7%, the target is 80%.** Re-measure at step 18, then decide whether to enforce it
+  with the JaCoCo `check` goal.
+- **The training run's overall Dice (0.8980 / 0.9363 / 0.9290)** has not been re-measured here; see
+  "Extra measurement — Dice in three columns".
+- **Mockito self-attach warning on JDK 25** is accepted for now. Do not touch `argLine` for it.
+- **`/api/health` answering means the model loaded**, because a failed bean stops startup. It does not
+  prove that inference works. Say so in the step 16 notes.
+- **README still says 12 tests and its structure list lacks `OverlayRenderer`.** The suite is 21 now.
+  Fix at step 19; the three step 15 mutations are already in the README table.
+- **Step 13 not checked after the fact:** `out/mask.png` from `Main` was not compared byte for byte
+  with the earlier file. `Main` was not touched, so no difference is expected.
 
 ## Results so far
 
@@ -283,6 +325,67 @@ left in `/kaggle/working`, so the Dice table was first transcribed by hand, is n
 surefire `argLine` now reads `@{argLine} --enable-native-access=ALL-UNNAMED`, so the JaCoCo agent
 attaches; the log shows `argLine set to -javaagent:…org.jacoco.agent-0.8.14-runtime.jar`, and coverage
 is recorded instead of sitting silently at 0.
+
+### Step 13 — model as a Spring bean
+- `com.mehmetgokgul.api.ModelConfig` is a separate `@Configuration` with one `@Bean`,
+  `segmentationModel`. It is not on `BratsApiApplication`, so a later `@WebMvcTest` will not load
+  ONNX Runtime. The model path comes from `brats.model-path` in `application.properties`
+  (`export/unet.onnx`, relative to the working directory, so run from the project root).
+- No `destroyMethod` is set: Spring infers `close()` on a bean that is `AutoCloseable`. Checked with a
+  temporary `println` in `close()`: it printed once after `Graceful shutdown complete` on Ctrl+C.
+  The `println` was removed afterwards.
+- Failure path checked: starting with `--brats.model-path=export/nope.onnx` stops the app with
+  `InferenceException: Could not load the ONNX model from export/nope.onnx`.
+- Starting normally: `Tomcat started on port 8080`, and `mvnw test` stays green.
+- No lock around `infer`; the evidence for that is listed under "Still open".
+
+### Step 14 — MaskWriter paints onto a given image
+- `MaskWriter.paint(boolean[] mask, BufferedImage image)` is new and package-private. It takes width
+  and height from the image, not from parameters, so they cannot disagree with it. It owns the mask
+  length check and the `inPaintOrder()` loop, and it only sets pixels where the mask is true.
+- `write` keeps its signature. It builds the image, calls `paint`, then creates the parent directory
+  and encodes the PNG. The directory is created after `paint`, so a rejected mask creates nothing.
+- Two tests added (14 in total, all green): `paint` leaves unmasked pixels of a grey image grey, and
+  `paint` rejects a mask whose length does not match the image. The three earlier `MaskWriterTest`
+  tests pass unedited.
+- `out/mask.png` from `Main` is byte-identical before and after (`cmp` printed nothing, both 614
+  bytes). The "before" file was made by stashing the change and running the previous code.
+- Coverage was not re-measured; the 54.7% under "Still open" is still the step 12 figure.
+
+### Step 15 — OverlayRenderer
+- `OverlayRenderer.render(float[] flair, boolean[] mask, int width, int height)` returns a
+  `BufferedImage`: the FLAIR plane as grey, with the mask painted on top by `MaskWriter.paint`. It is
+  package-private in the core package, a `final` class with a private constructor like `MaskWriter`.
+  It takes the FLAIR plane only, not the 4-channel input, so it does not know the tensor layout; step
+  16 slices channel 0 out. It returns an image, not a file, because PNG encoding belongs to the HTTP
+  response in step 16.
+- Grey is min-max over the slice: `round((v - min) / (max - min) * 255)`, packed as
+  `g<<16 | g<<8 | g`. The background is black, so the brain looks slightly dim; percentile clipping
+  would look better and nobody asked for it.
+- A FLAIR plane of the wrong length throws `IllegalArgumentException` naming both numbers. The mask
+  length check is not repeated: it lives in `paint`, and a test proves `render` goes through it.
+- Paint is solid, no alpha, in the order WT, TC, ET, exactly as `write` does.
+- Seven tests added (21 in total, all green). Written first and run red against a stub that threw
+  `UnsupportedOperationException`: 7 failed, the other 14 stayed green. The image is 4x2, not square.
+  Expected greys are hardcoded literals (0, 36, 73, 109, 146, 182, 219, 255), not recomputed with the
+  formula.
+- **The constant-plane test cannot catch removal of its own guard.** With `min == max` the formula
+  gives `0f/0f` = NaN, `NaN * 255` = NaN and `Math.round(NaN)` = 0, which is black, the intended
+  result. Deleting the `max > min` check leaves `constantPlaneRendersBlackWithoutThrowing` green.
+  The guard stays for explicit intent and the test is a regression test (does not throw, renders
+  black). `constantPlaneStillGetsTheMaskPainted` guards the other risk, an early return that skips
+  `paint`.
+- Mutations, each applied, run and reverted:
+
+| Mutation | Caught by |
+|---|---|
+| `row*width+col` → `col*height+row` in the grey loop | `greyScaleIsExactOnA4x2Image` (6 pixels), `maskedPixelGetsTheChannelColourAndOthersKeepTheirGrey` |
+| remove the `MaskWriter.paint` call | `constantPlaneStillGetsTheMaskPainted`, `innerRegionWinsWhereChannelsOverlap`, `maskedPixelGetsTheChannelColourAndOthersKeepTheirGrey`, `rejectsMaskOfTheWrongLength` |
+| pack `(g<<16)\|(g<<8)` instead of all three channels | `greyScaleIsExactOnA4x2Image` (7 pixels), `maskedPixelGetsTheChannelColourAndOthersKeepTheirGrey` |
+
+- NaN and Inf in `flair` are not checked here. Min and max would become NaN and the grey is garbage.
+  Step 16 rejects them at the API boundary with a 400, as agreed.
+- Coverage was not re-measured; the 54.7% under "Still open" is still the step 12 figure.
 
 ### Continuous integration
 - `.github/workflows/ci.yml`: `ubuntu-latest`, Temurin JDK 25, `./mvnw -B --no-transfer-progress
