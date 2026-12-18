@@ -2,7 +2,7 @@
 
 ## Where we are
 
-- **Progress:** `█████████████░░░░░░░░` **62%**, 13 of 21 plan rows done (phase 1: 11 of 11, phase 2: 2
+- **Progress:** `██████████████░░░░░░░` **67%**, 14 of 21 plan rows done (phase 1: 11 of 11, phase 2: 3
   of 9). The bar is 21 characters wide, one per row, filled for each ✅ in the plan table. These count items, not effort:
   phase 2 is a whole Spring Boot service, and step 20 (springdoc or Docker) is optional. Update the
   bar, the percentage and the counts whenever a row in the plan table flips to ✅. The latency measurement is done but is not
@@ -14,10 +14,10 @@
   optional 18. Nothing was done and nothing was dropped; the same work is split into eight rows instead
   of six, so 12 of 19 (63%) became 12 of 21 (57%) without any step changing status.
 - **Done:** steps 1–11 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG, split into classes, JUnit 5 test, README).
-- **Next:** phase 2, the Spring Boot REST service around the verified path (steps 12–13 done, steps 14–19 next, springdoc
+- **Next:** phase 2, the Spring Boot REST service around the verified path (steps 12–14 done, steps 15–19 next, springdoc
   or Docker optional at 20). Phase 1 is closed: the Dice measurement is resolved and published (the training
   notebook's figures belong to a different checkpoint, proven under "Extra measurement" below), and
-  the latency measurement is written and run. The suite is 12 tests across `LogitsTest`,
+  the latency measurement is written and run. The suite is 14 tests across `LogitsTest`,
   `MaskWriterTest` and `SegmentationModelTest`, green locally and in CI on JDK 25.
 
 ## Plan
@@ -45,7 +45,7 @@ Phase 2 — Spring Boot REST service (phase 1 is closed, so this is what is next
 | --- | ----------------------------------------------------------------------------- | ------ |
 | 12  | Spring Boot 4.2.0 in the existing Maven project (parent, webmvc starters)     | ✅      |
 | 13  | Model loaded once at startup as a bean, session closed on shutdown            | ✅      |
-| 14  | `MaskWriter` paints onto a given image; `write` and its PNG unchanged         | ⬜      |
+| 14  | `MaskWriter` paints onto a given image; `write` and its PNG unchanged         | ✅      |
 | 15  | `OverlayRenderer`: FLAIR as grey, mask painted on top                         | ⬜      |
 | 16  | `POST /api/segment` (multipart `slice` → PNG) and `GET /api/health`           | ⬜      |
 | 17  | Errors: 400 for bad input, 500 without engine detail, `ProblemDetail` bodies  | ⬜      |
@@ -336,6 +336,19 @@ is recorded instead of sitting silently at 0.
   `InferenceException: Could not load the ONNX model from export/nope.onnx`.
 - Starting normally: `Tomcat started on port 8080`, and `mvnw test` stays green.
 - No lock around `infer`; the evidence for that is listed under "Still open".
+
+### Step 14 — MaskWriter paints onto a given image
+- `MaskWriter.paint(boolean[] mask, BufferedImage image)` is new and package-private. It takes width
+  and height from the image, not from parameters, so they cannot disagree with it. It owns the mask
+  length check and the `inPaintOrder()` loop, and it only sets pixels where the mask is true.
+- `write` keeps its signature. It builds the image, calls `paint`, then creates the parent directory
+  and encodes the PNG. The directory is created after `paint`, so a rejected mask creates nothing.
+- Two tests added (14 in total, all green): `paint` leaves unmasked pixels of a grey image grey, and
+  `paint` rejects a mask whose length does not match the image. The three earlier `MaskWriterTest`
+  tests pass unedited.
+- `out/mask.png` from `Main` is byte-identical before and after (`cmp` printed nothing, both 614
+  bytes). The "before" file was made by stashing the change and running the previous code.
+- Coverage was not re-measured; the 54.7% under "Still open" is still the step 12 figure.
 
 ### Continuous integration
 - `.github/workflows/ci.yml`: `ubuntu-latest`, Temurin JDK 25, `./mvnw -B --no-transfer-progress
