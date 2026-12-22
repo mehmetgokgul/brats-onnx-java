@@ -82,7 +82,7 @@ wrapper, so there is nothing else to install. On Windows call it as `mvnw.cmd` i
 ```
 
 ```
-Tests run: 12, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 21, Failures: 0, Errors: 0, Skipped: 0
 ```
 
 GitHub Actions runs that exact command on a clean Ubuntu runner with Temurin JDK 25 on every push to
@@ -191,21 +191,24 @@ benchmark has no pass or fail to report.
 |---|---|
 | `SegmentationModel` | owns the ORT session; `float[] infer(float[])`; `AutoCloseable`; asserts the output shape read from the result tensor |
 | `Logits` | `toMask`, `maxDiff`, `countDifferentPixels` |
-| `MaskWriter` | thresholded mask to RGB PNG |
+| `MaskWriter` | thresholded mask to RGB PNG; `paint` draws the mask onto a given image |
+| `OverlayRenderer` | FLAIR plane as grey with the mask painted on top |
 | `TumorChannel` | enum carrying each channel's output index, colour and paint order |
 | `TensorLoader` | little-endian float32 `.bin` into `float[]` |
 | `InferenceException` | unchecked wrapper so `OrtException` stops at the one class that owns the engine |
 | `Main` | wiring and printing only |
 | `Benchmark` | latency: model load on its own, then 10 warm-up + 100 timed `infer` runs |
+| `api.BratsApiApplication` | Spring Boot entry point (phase 2, no endpoint yet) |
+| `api.ModelConfig` | loads the model once as a singleton bean, closed on shutdown |
 
 The ONNX export left the output dims dynamic (`[?, 3, ?, ?]`), so the shape is read from the result
 tensor at runtime and compared against `(1, 3, 240, 240)` rather than assumed.
 
 ## What the tests actually prove
 
-12 tests in three classes. `SegmentationModelTest` loads the model once in `@BeforeAll`, runs
-inference and compares against both references; `LogitsTest` and `MaskWriterTest` use arrays small
-enough to work out by hand and never touch the model.
+21 tests in four classes. `SegmentationModelTest` loads the model once in `@BeforeAll`, runs
+inference and compares against both references; `LogitsTest`, `MaskWriterTest` and
+`OverlayRendererTest` use arrays small enough to work out by hand and never touch the model.
 
 Each check was verified by breaking the code on purpose and watching it fail, because a test that has
 only ever been green has not been shown to test anything:
@@ -230,10 +233,12 @@ src/main/java/com/mehmetgokgul/
 ├── SegmentationModel.java         ORT session · infer(float[]) · AutoCloseable
 ├── Logits.java                    toMask · maxDiff · countDifferentPixels
 ├── MaskWriter.java                thresholded mask to RGB PNG
+├── OverlayRenderer.java           FLAIR as grey, mask painted on top
 ├── TumorChannel.java              output index · colour · paint order
 ├── TensorLoader.java              little-endian float32 .bin into float[]
-└── InferenceException.java        unchecked wrapper for OrtException
-src/test/java/com/mehmetgokgul/    LogitsTest · MaskWriterTest · SegmentationModelTest
+├── InferenceException.java        unchecked wrapper for OrtException
+└── api/                           BratsApiApplication · ModelConfig (Spring Boot)
+src/test/java/com/mehmetgokgul/    LogitsTest · MaskWriterTest · OverlayRendererTest · SegmentationModelTest
 kaggle/
 ├── 01_prepare_slice.py            reference slice + PyTorch logits (step 1)
 ├── 02_export_and_verify_onnx.py   ONNX export + verification (steps 2-3)
@@ -251,6 +256,7 @@ docs/progress.md                   step-by-step log: measurements, decisions, de
 | Export | ONNX opset 17, torch 2.11.0 on CPU, Python 3.13 |
 | Inference | Java 25 + onnxruntime 1.32.0 — the same version as the Python side, so both run the same engine on the same graph |
 | Build | Maven wrapper, `maven.compiler.release` 25, `-Xlint:all` passed from the build |
+| Service (in progress) | Spring Boot 4.2.0, Spring MVC |
 | Tests | JUnit 6.1.3, maven-surefire-plugin 3.6.1 |
 | Output | `javax.imageio` PNG |
 
@@ -307,7 +313,7 @@ are in [`docs/progress.md`](docs/progress.md).
 - Two items are recorded in [`docs/progress.md`](docs/progress.md), neither blocking phase 2:
   `TensorLoader` silently drops a trailing partial float on a file whose size is not a multiple of 4,
   to be fixed when phase 2 reads files this project did not generate; and coverage, which is measured
-  at 54.7% against a target of 80%. `Benchmark` and `Main` have no tests and account for most of the
+  at 59.9% against a target of 80%. `Benchmark` and `Main` have no tests and account for most of the
   gap, and the build does not enforce the target yet.
 - The checkpoint that produced the training notebook's reported Dice is gone, so those figures can
   never be tied back to a file. Retraining would produce a *third* checkpoint and fix nothing unless
