@@ -9,7 +9,7 @@ public final class OverlayRenderer {
     private OverlayRenderer() {
     }
 
-    static BufferedImage render(float[] flair, boolean[] mask, int width, int height) {
+    public static BufferedImage render(float[] flair, boolean[] mask, int width, int height) {
         if (flair.length != width * height) {
             throw new IllegalArgumentException("Expected " + width * height + " FLAIR values ("
                     + width + "x" + height + ") but got " + flair.length);
