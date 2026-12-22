@@ -21,6 +21,7 @@ public class SegmentationService {
 
     public byte[] segment(float[] input) throws IOException {
         float[] logits = model.infer(input);
+        requireFinite(logits);
         boolean[] mask = Logits.toMask(logits);
         float[] flair = Arrays.copyOfRange(input, 0, SegmentationModel.pixelsPerChannel());
         BufferedImage image = OverlayRenderer.render(flair, mask,
@@ -32,5 +33,14 @@ public class SegmentationService {
             throw new IOException("No PNG encoder found");
         }
         return output.toByteArray();
+    }
+
+    // A finite but huge input (3e38) overflows inside the model, so checking the input is not enough.
+    private static void requireFinite(float[] logits) {
+        for (float logit : logits) {
+            if (!Float.isFinite(logit)) {
+                throw new IllegalStateException("The model returned a logit that is not finite");
+            }
+        }
     }
 }

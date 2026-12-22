@@ -39,7 +39,18 @@ public class SegmentationController {
         }
 
         float[] input = TensorLoader.fromBytes(slice.getBytes());
+        requireFinite(input);
         byte[] png = service.segment(input);
         return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).body(png);
+    }
+
+    // One NaN spoils every logit, and NaN > 0 is false: the answer would be a tumour-free picture.
+    private static void requireFinite(float[] input) {
+        for (int i = 0; i < input.length; i++) {
+            if (!Float.isFinite(input[i])) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Value at index " + i + " is not a finite number");
+            }
+        }
     }
 }
