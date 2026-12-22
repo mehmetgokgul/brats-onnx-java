@@ -2,7 +2,7 @@
 
 ## Where we are
 
-- **Progress:** `████████████████░░░░░` **76%**, 16 of 21 plan rows done (phase 1: 11 of 11, phase 2: 5
+- **Progress:** `█████████████████░░░░` **81%**, 17 of 21 plan rows done (phase 1: 11 of 11, phase 2: 6
   of 9). The bar is 21 characters wide, one per row, filled for each ✅ in the plan table. These count items, not effort:
   phase 2 is a whole Spring Boot service, and step 20 (springdoc or Docker) is optional. Update the
   bar, the percentage and the counts whenever a row in the plan table flips to ✅. The latency measurement is done but is not
@@ -14,7 +14,7 @@
   optional 18. Nothing was done and nothing was dropped; the same work is split into eight rows instead
   of six, so 12 of 19 (63%) became 12 of 21 (57%) without any step changing status.
 - **Done:** steps 1–11 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG, split into classes, JUnit 5 test, README).
-- **Next:** phase 2, the Spring Boot REST service around the verified path (steps 12–16 done, steps 17–19 next, springdoc
+- **Next:** phase 2, the Spring Boot REST service around the verified path (steps 12–17 done, steps 18–19 next, springdoc
   or Docker optional at 20). Phase 1 is closed: the Dice measurement is resolved and published (the training
   notebook's figures belong to a different checkpoint, proven under "Extra measurement" below), and
   the latency measurement is written and run. The suite is 23 tests across `LogitsTest`,
@@ -49,7 +49,7 @@ Phase 2 — Spring Boot REST service (phase 1 is closed, so this is what is next
 | 14  | `MaskWriter` paints onto a given image; `write` and its PNG unchanged         | ✅      |
 | 15  | `OverlayRenderer`: FLAIR as grey, mask painted on top                         | ✅      |
 | 16  | `POST /api/segment` (multipart `slice` → PNG) and `GET /api/health`           | ✅      |
-| 17  | Errors: 400 for bad input, 500 without engine detail, `ProblemDetail` bodies  | ⬜      |
+| 17  | Errors: 400 for bad input, 500 without engine detail, `ProblemDetail` bodies  | ✅      |
 | 18  | Tests: controller (MockMvc), HTTP path against PyTorch, coverage re-measured  | ⬜      |
 | 19  | README and progress log for phase 2                                           | ⬜      |
 | 20  | Optional: springdoc-openapi or a Dockerfile, not both                         | ⬜      |
@@ -67,12 +67,17 @@ Work deliberately left for later. None of it blocks the next step.
   Java wrapper's docs saying the same, and no sentence on onnxruntime.ai itself. Look once more at the
   official Java API docs. If there is none, this line stays as it is: the claim rests on a maintainer
   comment, not on documentation.
-- **Coverage is 53.9%, the target is 80%** (instruction coverage, 23 tests, re-measured after step 16;
-  it was 59.9% after step 15). 466 of 1010 instructions are missed. `Benchmark` and `Main` are 291 of
+- **Coverage is 50.2%, the target is 80%** (instruction coverage, 23 tests, re-measured after step 17;
+  it was 53.9% after step 16). 539 of 1083 instructions are missed. `Benchmark` and `Main` are 291 of
   them, and the `api` classes have no tests yet. Re-measure at step 18, then decide whether to enforce
   it with the JaCoCo `check` goal.
 - **README has no usage section for the service yet** (how to start it, a `curl` example, status codes,
-  the overlay image). Step 19 adds it, after step 17 has settled the error responses.
+  the overlay image). Step 19 adds it; step 17 has settled the error responses.
+- **The service does not check that input values are meaningful, only that they are finite.** A single
+  1e6 in the T1 channel or a file saved as big-endian still gets a 200 (the first with 31389 coloured
+  pixels instead of 2117, the second with an empty mask). A range check is deliberately left out.
+- **The service is for local use only.** It listens on 127.0.0.1 and has no authentication, HTTPS or
+  rate limit. If step 20 is Docker, the address must be 0.0.0.0 inside the container.
 - **The training run's overall Dice (0.8980 / 0.9363 / 0.9290)** has not been re-measured here; see
   "Extra measurement — Dice in three columns".
 - **Mockito self-attach warning on JDK 25** is accepted for now. Do not touch `argLine` for it.
@@ -427,6 +432,44 @@ is recorded instead of sitting silently at 0.
 - `/api/health` answering means the model loaded, because a failed bean stops startup. It does not
   prove that inference works.
 - No automated test covers the service or the controller yet; that is step 18.
+
+### Step 17 — error responses
+- **A single NaN used to get a 200.** It makes all 172800 logits non-finite, `NaN > 0` is false, and the
+  mask comes out empty. With the NaN in FLAIR the picture is black; in T1 it is a normal-looking brain
+  with no tumour, which is worse. The controller now answers 400 and names the index.
+- **Checking the input is not enough.** One value of 3e38 is finite, passes that check and overflows
+  inside the model, with the same result. `SegmentationService` therefore checks the logits too and
+  throws `IllegalStateException`. That is a 500, because at that point the server cannot tell whether
+  the input or the model is at fault.
+- `spring.mvc.problemdetails.enabled=true` gives Spring's own errors an RFC 9457 body. The status codes
+  do not change.
+- `ApiExceptionHandler` covers the rest: `MultipartException` is a 400, any other exception a 500 with
+  a fixed sentence. The exception itself goes to the log only.
+- The property and the handler belong together. Without the property, the `Exception` method also catches
+  Spring's errors, and 400, 404, 405, 413 and 415 all became 500 in a throwaway copy.
+- `MultipartException` needs its own method because Spring's advice only knows its subclass
+  `MaxUploadSizeExceededException`. Without it, a missing boundary or a cut-off body was a 500.
+- `server.address=127.0.0.1`: by default Tomcat listens on every network interface.
+- Checked against the running application with `curl`; every error body is `application/problem+json`:
+
+| Request | Status | `detail` |
+|---|---|---|
+| `slice` = `export/input.bin` | 200 | PNG, byte-identical to the one before this step |
+| `slice` of 691200 bytes | 400 | `Expected 921600 bytes but got 691200` |
+| empty file | 400 | `Expected 921600 bytes but got 0` |
+| another part name | 400 | `Required part 'slice' is not present.` |
+| NaN in FLAIR / in T1 | 400 | `Value at index 1000 ...` / `Value at index 58600 is not a finite number` |
+| +Infinity / -Infinity | 400 | same sentence, with the index |
+| multipart without a boundary, or cut off | 400 | `The request is not valid multipart data.` |
+| one value of 3e38 | 500 | `The request could not be processed.` |
+| `slice` of 1200000 bytes | 413 | `Maximum upload size exceeded` |
+| POST without multipart | 415 | `Content-Type 'null' is not supported.` |
+| `GET /api/segment` | 405 | `Method 'GET' is not supported.` |
+
+- An `InferenceException("SECRET")` thrown on purpose in a throwaway copy gave the generic 500 body;
+  `SECRET` appeared only in the log.
+- Requests that Tomcat rejects before they reach Spring do not get this body.
+- No automated test covers any of this yet; that is step 18.
 
 ### Continuous integration
 - `.github/workflows/ci.yml`: `ubuntu-latest`, Temurin JDK 25, `./mvnw -B --no-transfer-progress

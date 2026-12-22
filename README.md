@@ -312,9 +312,9 @@ are in [`docs/progress.md`](docs/progress.md).
 
 ## Still open
 
-- Phase 2: the Spring Boot REST service around the verified path. The endpoints work; error bodies,
-  automated tests for the service and usage instructions are still to come.
-- Coverage is measured at 53.9% against a target of 80%. `Benchmark`, `Main` and the `api` classes
+- Phase 2: the Spring Boot REST service around the verified path. The endpoints and their
+  error responses work; automated tests for the service and usage instructions are still to come.
+- Coverage is measured at 50.2% against a target of 80%. `Benchmark`, `Main` and the `api` classes
   have no tests and account for most of the gap, and the build does not enforce the target yet.
 - The checkpoint that produced the training notebook's reported Dice is gone, so those figures can
   never be tied back to a file. Retraining would produce a *third* checkpoint and fix nothing unless
