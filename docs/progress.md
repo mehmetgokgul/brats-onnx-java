@@ -2,7 +2,7 @@
 
 ## Where we are
 
-- **Progress:** `███████████████░░░░░░` **71%**, 15 of 21 plan rows done (phase 1: 11 of 11, phase 2: 4
+- **Progress:** `████████████████░░░░░` **76%**, 16 of 21 plan rows done (phase 1: 11 of 11, phase 2: 5
   of 9). The bar is 21 characters wide, one per row, filled for each ✅ in the plan table. These count items, not effort:
   phase 2 is a whole Spring Boot service, and step 20 (springdoc or Docker) is optional. Update the
   bar, the percentage and the counts whenever a row in the plan table flips to ✅. The latency measurement is done but is not
@@ -14,11 +14,12 @@
   optional 18. Nothing was done and nothing was dropped; the same work is split into eight rows instead
   of six, so 12 of 19 (63%) became 12 of 21 (57%) without any step changing status.
 - **Done:** steps 1–11 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG, split into classes, JUnit 5 test, README).
-- **Next:** phase 2, the Spring Boot REST service around the verified path (steps 12–15 done, steps 16–19 next, springdoc
+- **Next:** phase 2, the Spring Boot REST service around the verified path (steps 12–16 done, steps 17–19 next, springdoc
   or Docker optional at 20). Phase 1 is closed: the Dice measurement is resolved and published (the training
   notebook's figures belong to a different checkpoint, proven under "Extra measurement" below), and
-  the latency measurement is written and run. The suite is 21 tests across `LogitsTest`,
-  `MaskWriterTest`, `OverlayRendererTest` and `SegmentationModelTest`, green locally and in CI on JDK 25.
+  the latency measurement is written and run. The suite is 23 tests across `LogitsTest`,
+  `MaskWriterTest`, `OverlayRendererTest`, `SegmentationModelTest` and `TensorLoaderTest`, green
+  locally on JDK 25.
 
 ## Plan
 
@@ -47,7 +48,7 @@ Phase 2 — Spring Boot REST service (phase 1 is closed, so this is what is next
 | 13  | Model loaded once at startup as a bean, session closed on shutdown            | ✅      |
 | 14  | `MaskWriter` paints onto a given image; `write` and its PNG unchanged         | ✅      |
 | 15  | `OverlayRenderer`: FLAIR as grey, mask painted on top                         | ✅      |
-| 16  | `POST /api/segment` (multipart `slice` → PNG) and `GET /api/health`           | ⬜      |
+| 16  | `POST /api/segment` (multipart `slice` → PNG) and `GET /api/health`           | ✅      |
 | 17  | Errors: 400 for bad input, 500 without engine detail, `ProblemDetail` bodies  | ⬜      |
 | 18  | Tests: controller (MockMvc), HTTP path against PyTorch, coverage re-measured  | ⬜      |
 | 19  | README and progress log for phase 2                                           | ⬜      |
@@ -66,19 +67,15 @@ Work deliberately left for later. None of it blocks the next step.
   Java wrapper's docs saying the same, and no sentence on onnxruntime.ai itself. Look once more at the
   official Java API docs. If there is none, this line stays as it is: the claim rests on a maintainer
   comment, not on documentation.
-- **`TensorLoader` drops a trailing partial float** (details under "Two items deliberately left for later"). Planned for step 16,
-  when the service reads bytes this project did not generate.
-- **Coverage is 59.9%, the target is 80%** (instruction coverage, 21 tests, re-measured after step 15;
-  it was 54.7% at the end of phase 1). `Benchmark` and `Main` are 291 of the 355 missed instructions,
-  and the two `api` classes have no tests yet. Re-measure at step 18, then decide whether to enforce it
-  with the JaCoCo `check` goal.
+- **Coverage is 53.9%, the target is 80%** (instruction coverage, 23 tests, re-measured after step 16;
+  it was 59.9% after step 15). 466 of 1010 instructions are missed. `Benchmark` and `Main` are 291 of
+  them, and the `api` classes have no tests yet. Re-measure at step 18, then decide whether to enforce
+  it with the JaCoCo `check` goal.
+- **README has no usage section for the service yet** (how to start it, a `curl` example, status codes,
+  the overlay image). Step 19 adds it, after step 17 has settled the error responses.
 - **The training run's overall Dice (0.8980 / 0.9363 / 0.9290)** has not been re-measured here; see
   "Extra measurement — Dice in three columns".
 - **Mockito self-attach warning on JDK 25** is accepted for now. Do not touch `argLine` for it.
-- **`/api/health` answering means the model loaded**, because a failed bean stops startup. It does not
-  prove that inference works. Say so in the step 16 notes.
-- **`OverlayRenderer.render` is package-private**, so a controller in the `api` package cannot call it.
-  Make it public in step 16.
 
 ## Results so far
 
@@ -305,7 +302,7 @@ and recorded here; each fix was checked by breaking it on purpose first.
 
 Two items deliberately left for later. Neither blocks phase 2.
 
-- **`TensorLoader` drops a trailing partial float.** `asFloatBuffer()` takes whole floats only, so a
+- **`TensorLoader` drops a trailing partial float.** (Closed in step 16.) `asFloatBuffer()` takes whole floats only, so a
   file whose size is not a multiple of 4 loses its last 1-3 bytes without complaint. A truncated file
   still fails loudly downstream — `requireSameLength` for the references, `createTensor` for the
   input — but the message points at the shape rather than at the file. A
@@ -399,6 +396,37 @@ is recorded instead of sitting silently at 0.
 - NaN and Inf in `flair` are not checked here. Min and max would become NaN and the grey is garbage.
   Step 17 rejects them at the API boundary with a 400, as agreed.
 - Coverage re-measured after this step: 59.9%, with `OverlayRenderer` fully covered.
+
+### Step 16 — the segment and health endpoints
+- `TensorLoader.fromBytes(byte[])` is new and `load(path)` delegates to it. A length that is not a
+  multiple of 4 throws `IllegalArgumentException` naming the length, which closes the partial float
+  item. Two tests added (23 in total, all green), run red first against a stub that threw
+  `UnsupportedOperationException`. The expected bytes are written by hand, not built with `ByteBuffer`.
+- `SegmentationModel.inputLength()` multiplies `INPUT_SHAPE` (230400 floats), so the expected upload
+  size of 921600 bytes is not repeated in the API. `OverlayRenderer.render` is now `public`.
+- `SegmentationService` runs the model, thresholds, takes channel 0 as FLAIR, renders the overlay and
+  encodes the PNG in memory. It knows nothing about HTTP.
+- `SegmentationController` checks the upload size before calling the service. The check lives there so
+  that a controller test with a mocked service still exercises it.
+- `consumes = multipart/form-data` on the POST: without it, a request that is not multipart ended in a
+  500 in a throwaway app; with it the answer is 415.
+- The multipart limits (1MB per file, 10MB per request) are Spring's defaults, written out explicitly.
+- Checked against the running application with `curl`:
+
+| Request | Status |
+|---|---|
+| `GET /api/health` | 200, `ok` |
+| `slice` = `export/input.bin` | 200, `image/png` |
+| `slice` = `export/logits_onnx.bin` (691200 bytes) | 400 |
+| file sent under another part name | 400 |
+| `slice` of 1200000 bytes | 413 |
+| POST without multipart | 415 |
+
+- The returned overlay has 2117 coloured pixels. All of them match `docs/mask.png` in place and colour,
+  and every other pixel is grey.
+- `/api/health` answering means the model loaded, because a failed bean stops startup. It does not
+  prove that inference works.
+- No automated test covers the service or the controller yet; that is step 18.
 
 ### Continuous integration
 - `.github/workflows/ci.yml`: `ubuntu-latest`, Temurin JDK 25, `./mvnw -B --no-transfer-progress

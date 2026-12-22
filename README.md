@@ -194,21 +194,24 @@ benchmark has no pass or fail to report.
 | `MaskWriter` | thresholded mask to RGB PNG; `paint` draws the mask onto a given image |
 | `OverlayRenderer` | FLAIR plane as grey with the mask painted on top |
 | `TumorChannel` | enum carrying each channel's output index, colour and paint order |
-| `TensorLoader` | little-endian float32 `.bin` into `float[]` |
+| `TensorLoader` | little-endian float32, from a `.bin` file or raw bytes, into `float[]`; rejects a partial float |
 | `InferenceException` | unchecked wrapper so `OrtException` stops at the one class that owns the engine |
 | `Main` | wiring and printing only |
 | `Benchmark` | latency: model load on its own, then 10 warm-up + 100 timed `infer` runs |
-| `api.BratsApiApplication` | Spring Boot entry point (phase 2, no endpoint yet) |
+| `api.BratsApiApplication` | Spring Boot entry point |
 | `api.ModelConfig` | loads the model once as a singleton bean, closed on shutdown |
+| `api.SegmentationController` | `POST /api/segment` and `GET /api/health`; checks the upload size |
+| `api.SegmentationService` | input tensor to overlay PNG bytes: inference, threshold, render, encode |
 
 The ONNX export left the output dims dynamic (`[?, 3, ?, ?]`), so the shape is read from the result
 tensor at runtime and compared against `(1, 3, 240, 240)` rather than assumed.
 
 ## What the tests actually prove
 
-21 tests in four classes. `SegmentationModelTest` loads the model once in `@BeforeAll`, runs
-inference and compares against both references; `LogitsTest`, `MaskWriterTest` and
-`OverlayRendererTest` use arrays small enough to work out by hand and never touch the model.
+23 tests in five classes. `SegmentationModelTest` loads the model once in `@BeforeAll`, runs
+inference and compares against both references; `LogitsTest`, `MaskWriterTest`,
+`OverlayRendererTest` and `TensorLoaderTest` use arrays small enough to work out by hand and never
+touch the model. The `api` classes have no automated tests yet.
 
 Each check was verified by breaking the code on purpose and watching it fail, because a test that has
 only ever been green has not been shown to test anything:
@@ -235,10 +238,10 @@ src/main/java/com/mehmetgokgul/
 ├── MaskWriter.java                thresholded mask to RGB PNG
 ├── OverlayRenderer.java           FLAIR as grey, mask painted on top
 ├── TumorChannel.java              output index · colour · paint order
-├── TensorLoader.java              little-endian float32 .bin into float[]
+├── TensorLoader.java              little-endian float32 file or bytes into float[]
 ├── InferenceException.java        unchecked wrapper for OrtException
-└── api/                           BratsApiApplication · ModelConfig (Spring Boot)
-src/test/java/com/mehmetgokgul/    LogitsTest · MaskWriterTest · OverlayRendererTest · SegmentationModelTest
+└── api/                           BratsApiApplication · ModelConfig · SegmentationController · SegmentationService
+src/test/java/com/mehmetgokgul/    LogitsTest · MaskWriterTest · OverlayRendererTest · SegmentationModelTest · TensorLoaderTest
 kaggle/
 ├── 01_prepare_slice.py            reference slice + PyTorch logits (step 1)
 ├── 02_export_and_verify_onnx.py   ONNX export + verification (steps 2-3)
@@ -309,12 +312,10 @@ are in [`docs/progress.md`](docs/progress.md).
 
 ## Still open
 
-- Phase 2: the Spring Boot REST service around the verified path.
-- Two items are recorded in [`docs/progress.md`](docs/progress.md), neither blocking phase 2:
-  `TensorLoader` silently drops a trailing partial float on a file whose size is not a multiple of 4,
-  to be fixed when phase 2 reads files this project did not generate; and coverage, which is measured
-  at 59.9% against a target of 80%. `Benchmark` and `Main` have no tests and account for most of the
-  gap, and the build does not enforce the target yet.
+- Phase 2: the Spring Boot REST service around the verified path. The endpoints work; error bodies,
+  automated tests for the service and usage instructions are still to come.
+- Coverage is measured at 53.9% against a target of 80%. `Benchmark`, `Main` and the `api` classes
+  have no tests and account for most of the gap, and the build does not enforce the target yet.
 - The checkpoint that produced the training notebook's reported Dice is gone, so those figures can
   never be tied back to a file. Retraining would produce a *third* checkpoint and fix nothing unless
   the notebook is hardened first — evaluate the checkpoint reloaded from disk rather than the model
