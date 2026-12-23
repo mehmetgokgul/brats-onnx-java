@@ -64,7 +64,7 @@ java --enable-native-access=ALL-UNNAMED -cp "target/classes:target/deps/*" com.m
 
 ### Docker
 
-Needs only Docker, no JDK. The image build skips the tests; CI runs them.
+Needs only Docker, no JDK. The image build skips the tests; CI runs them in a separate job.
 
 ```bash
 docker build -t brats-onnx-api .
@@ -73,8 +73,10 @@ docker run --rm -p 127.0.0.1:8080:8080 brats-onnx-api
 
 ### Tests
 
-`./mvnw clean test` runs 34 tests; no data setup is needed. [CI](.github/workflows/ci.yml) runs the same
-command on every push to `main` and every pull request against it. Instruction coverage is 67.5% over all
+`./mvnw clean test` runs 35 tests; no data setup is needed. [CI](.github/workflows/ci.yml) runs the same
+command on every push to `main` and every pull request against it. A second job builds the Docker image,
+starts it and sends it the reference slice. One test sends 40 requests from 8 threads and compares every
+picture with the one from a single request; it is not a load test. Instruction coverage is 67.5% over all
 classes and 92.3% without `Main` and `Benchmark`, which have no tests. The build fails below 80%, a check
 that leaves those two out.
 

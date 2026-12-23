@@ -7,7 +7,7 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Read-only token: this workflow only checks out the code and runs the tests.
+# Read-only token: this workflow checks out the code, runs the tests and builds the image. Nothing is pushed.
 permissions:
   contents: read
 
@@ -31,3 +31,34 @@ jobs:
       # no data setup. -B is batch mode; mvnw is already executable in git.
       - name: Run the test suite
         run: ./mvnw -B --no-transfer-progress clean test
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      # Built and used on this runner only; there is no registry login and no push.
+      - name: Build the image
+        run: docker build -t brats-onnx-api .
+
+      - name: Start the container
+        run: docker run -d --name api -p 127.0.0.1:8080:8080 brats-onnx-api
+
+      - name: Wait for the health endpoint
+        run: >
+          curl --fail --silent --show-error --max-time 5
+          --retry 30 --retry-delay 1 --retry-all-errors
+          http://127.0.0.1:8080/api/health
+
+      - name: Send the reference slice
+        run: |
+          result=$(curl --silent --show-error --max-time 60 -F "slice=@export/input.bin" \
+            -o overlay.png -w '%{http_code} %{content_type}' http://127.0.0.1:8080/api/segment)
+          echo "$result"
+          test "$result" = "200 image/png"
+
+      - name: Show the container log
+        if: failure()
+        run: docker logs api
