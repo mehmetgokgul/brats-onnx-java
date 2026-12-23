@@ -14,7 +14,7 @@
   optional 18. Nothing was done and nothing was dropped; the same work is split into eight rows instead
   of six, so 12 of 19 (63%) became 12 of 21 (57%) without any step changing status.
 - **Done:** steps 1–11 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG, split into classes, JUnit 5 test, README).
-- **Next:** nothing planned; every row is done. What was left out on purpose is under "Still open". The
+- **Next:** nothing planned; every row is done. What was left out on purpose is under "Known limitations". The
   Spring Boot REST service around the verified path is finished and runs in a container
   (steps 12–20). Phase 1 is closed: the Dice measurement is resolved and published (the training
   notebook's figures belong to a different checkpoint, proven under "Extra measurement" below), and
@@ -57,7 +57,7 @@ Phase 2 — Spring Boot REST service
 
 Not a plan row, recorded under "Results so far": the inference latency measurement (`Benchmark.java`).
 
-## Still open
+## Known limitations
 
 Work deliberately left out. None of it blocks using the service locally.
 

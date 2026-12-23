@@ -91,7 +91,7 @@ an inference from measurements: the original checkpoint no longer exists, so the
 The evidence and the causes ruled out first (cuDNN, numpy, scipy) are in the
 [Dice investigation](progress.md#extra-measurement--dice-in-three-columns-measured-and-resolved).
 
-**Still open:** those notebook figures can never be tied back to a file. Retraining would produce a *third*
+**Known limitation:** those notebook figures can never be tied back to a file. Retraining would produce a *third*
 checkpoint and fix nothing unless the notebook is hardened first: evaluate the checkpoint reloaded from disk,
 not the model still in memory, and store the file's hash next to the metrics. Deliberately not done, because
 nothing in the Java path depends on it and the figures above are tied to the committed file.
