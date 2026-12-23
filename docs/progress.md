@@ -2,7 +2,7 @@
 
 ## Where we are
 
-- **Progress:** `█████████████████░░░░` **81%**, 17 of 21 plan rows done (phase 1: 11 of 11, phase 2: 6
+- **Progress:** `██████████████████░░░` **86%**, 18 of 21 plan rows done (phase 1: 11 of 11, phase 2: 7
   of 9). The bar is 21 characters wide, one per row, filled for each ✅ in the plan table. These count items, not effort:
   phase 2 is a whole Spring Boot service, and step 20 (springdoc or Docker) is optional. Update the
   bar, the percentage and the counts whenever a row in the plan table flips to ✅. The latency measurement is done but is not
@@ -14,12 +14,12 @@
   optional 18. Nothing was done and nothing was dropped; the same work is split into eight rows instead
   of six, so 12 of 19 (63%) became 12 of 21 (57%) without any step changing status.
 - **Done:** steps 1–11 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG, split into classes, JUnit 5 test, README).
-- **Next:** phase 2, the Spring Boot REST service around the verified path (steps 12–17 done, steps 18–19 next, springdoc
+- **Next:** phase 2, the Spring Boot REST service around the verified path (steps 12–18 done, step 19 next, springdoc
   or Docker optional at 20). Phase 1 is closed: the Dice measurement is resolved and published (the training
   notebook's figures belong to a different checkpoint, proven under "Extra measurement" below), and
-  the latency measurement is written and run. The suite is 23 tests across `LogitsTest`,
-  `MaskWriterTest`, `OverlayRendererTest`, `SegmentationModelTest` and `TensorLoaderTest`, green
-  locally on JDK 25.
+  the latency measurement is written and run. The suite is 34 tests across `LogitsTest`,
+  `MaskWriterTest`, `OverlayRendererTest`, `SegmentationModelTest`, `TensorLoaderTest`,
+  `SegmentationControllerTest` and `SegmentationApiTest`, green locally on JDK 25.
 
 ## Plan
 
@@ -50,7 +50,7 @@ Phase 2 — Spring Boot REST service (phase 1 is closed, so this is what is next
 | 15  | `OverlayRenderer`: FLAIR as grey, mask painted on top                         | ✅      |
 | 16  | `POST /api/segment` (multipart `slice` → PNG) and `GET /api/health`           | ✅      |
 | 17  | Errors: 400 for bad input, 500 without engine detail, `ProblemDetail` bodies  | ✅      |
-| 18  | Tests: controller (MockMvc), HTTP path against PyTorch, coverage re-measured  | ⬜      |
+| 18  | Tests: controller (MockMvc), HTTP path against PyTorch, coverage re-measured  | ✅      |
 | 19  | README and progress log for phase 2                                           | ⬜      |
 | 20  | Optional: springdoc-openapi or a Dockerfile, not both                         | ⬜      |
 
@@ -67,10 +67,9 @@ Work deliberately left for later. None of it blocks the next step.
   Java wrapper's docs saying the same, and no sentence on onnxruntime.ai itself. Look once more at the
   official Java API docs. If there is none, this line stays as it is: the claim rests on a maintainer
   comment, not on documentation.
-- **Coverage is 50.2%, the target is 80%** (instruction coverage, 23 tests, re-measured after step 17;
-  it was 53.9% after step 16). 539 of 1083 instructions are missed. `Benchmark` and `Main` are 291 of
-  them, and the `api` classes have no tests yet. Re-measure at step 18, then decide whether to enforce
-  it with the JaCoCo `check` goal.
+- **Whether to enforce 80% coverage is not decided.** Instruction coverage after step 18 is 67.5% over
+  all classes and 92.3% without `Main` and `Benchmark`, which have no tests. With both included, 80%
+  cannot be reached. The build has no JaCoCo `check` yet.
 - **README has no usage section for the service yet** (how to start it, a `curl` example, status codes,
   the overlay image). Step 19 adds it; step 17 has settled the error responses.
 - **The service does not check that input values are meaningful, only that they are finite.** A single
@@ -431,7 +430,7 @@ is recorded instead of sitting silently at 0.
   and every other pixel is grey.
 - `/api/health` answering means the model loaded, because a failed bean stops startup. It does not
   prove that inference works.
-- No automated test covers the service or the controller yet; that is step 18.
+- No automated test covered the service or the controller at this point; step 18 added them.
 
 ### Step 17 — error responses
 - **A single NaN used to get a 200.** It makes all 172800 logits non-finite, `NaN > 0` is false, and the
@@ -469,7 +468,54 @@ is recorded instead of sitting silently at 0.
 - An `InferenceException("SECRET")` thrown on purpose in a throwaway copy gave the generic 500 body;
   `SECRET` appeared only in the log.
 - Requests that Tomcat rejects before they reach Spring do not get this body.
-- No automated test covers any of this yet; that is step 18.
+- No automated test covered any of this at this point; step 18 added them.
+
+### Step 18 — tests for the API
+- `SegmentationControllerTest` (9 tests) starts the web layer only, with `SegmentationService` as a
+  mock, so the model is never loaded. Every request the controller must reject also checks that the
+  service was not called.
+- `SegmentationApiTest` (2 tests) starts the whole application with the real model. The overlay for
+  `export/input.bin` must equal, pixel for pixel, the one drawn from the PyTorch logits
+  (`logits_torch.bin`). One value of 3e38 in T1 must end in a 500.
+- **What the overlay test does not prove:** the expected picture goes through the same `Logits.toMask`
+  and `OverlayRenderer.render` as the actual one, so a bug in either appears on both sides. Their own
+  tests cover them with hand-written expected values.
+- Both classes sit in `com.mehmetgokgul.api`, because the test looks for `BratsApiApplication` in its own
+  package and the ones above it.
+- MockMvc calls Spring without Tomcat or a socket. A 413 and a broken multipart body are therefore not
+  tested here; the `curl` checks of step 17 cover them.
+- The suite is 34 tests, all green. Each new test was seen failing. The breaks were applied one at a
+  time in a throwaway copy, with the whole suite run after each:
+
+| Break | Caught by |
+|---|---|
+| `health()` returns another text | `healthAnswersOk` |
+| `IMAGE_PNG` → `IMAGE_JPEG` | `validSliceReturnsThePngFromTheService` |
+| size check disabled | `sliceOfTheWrongSizeIsRejected`, `emptyFileIsRejected` |
+| size check skips empty files | `emptyFileIsRejected` |
+| `requireFinite(input)` removed | `nanIsRejectedWithItsIndex`, `infinityIsRejectedWithItsIndex` |
+| `!Float.isFinite` → `Float.isNaN` | `infinityIsRejectedWithItsIndex` |
+| only FLAIR checked for finite values | `nanIsRejectedWithItsIndex`, `infinityIsRejectedWithItsIndex` |
+| `slice` made optional | `missingSlicePartIsRejected` (500) |
+| `consumes` removed | `requestThatIsNotMultipartIsUnsupported` (400) |
+| `spring.mvc.problemdetails.enabled=false` | all six 4xx tests (500) |
+| exception message put into the 500 body | `engineDetailsStayOutOfTheErrorBody`, `finiteInputThatOverflowsInsideTheModelIsAServerError` |
+| service draws T1 instead of FLAIR | `overlayMatchesTheOneDrawnFromThePyTorchLogits` |
+| `requireFinite(logits)` removed | `finiteInputThatOverflowsInsideTheModelIsAServerError` (200) |
+
+- The comment on `consumes` in the controller was out of date. Since step 17 handles
+  `MultipartException`, leaving `consumes` out gives a 400, not a 500. The comment now says so.
+- Instruction coverage, before and after:
+
+| | Before (23 tests) | After (34 tests) |
+|---|---|---|
+| all classes | 50.2% (544 of 1083) | 67.5% (731 of 1083) |
+| without `Main` and `Benchmark` | 68.7% (544 of 792) | 92.3% (731 of 792) |
+
+- `Main` and `Benchmark` hold 291 instructions and have no tests, so the first row cannot go above
+  73.1% without testing them. The other 61 missed instructions are mostly error branches:
+  `SegmentationModel` 37, `ApiExceptionHandler` 8, `MaskWriter` 6, `SegmentationService` 5,
+  `BratsApiApplication.main` 5.
 
 ### Continuous integration
 - `.github/workflows/ci.yml`: `ubuntu-latest`, Temurin JDK 25, `./mvnw -B --no-transfer-progress

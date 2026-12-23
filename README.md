@@ -208,10 +208,12 @@ tensor at runtime and compared against `(1, 3, 240, 240)` rather than assumed.
 
 ## What the tests actually prove
 
-23 tests in five classes. `SegmentationModelTest` loads the model once in `@BeforeAll`, runs
+34 tests in seven classes. `SegmentationModelTest` loads the model once in `@BeforeAll`, runs
 inference and compares against both references; `LogitsTest`, `MaskWriterTest`,
 `OverlayRendererTest` and `TensorLoaderTest` use arrays small enough to work out by hand and never
-touch the model. The `api` classes have no automated tests yet.
+touch the model. `SegmentationControllerTest` checks status codes and error bodies with a mocked
+service. `SegmentationApiTest` sends the reference slice through the whole application and compares the
+returned overlay, pixel by pixel, with the one drawn from the PyTorch logits.
 
 Each check was verified by breaking the code on purpose and watching it fail, because a test that has
 only ever been green has not been shown to test anything:
@@ -226,6 +228,11 @@ only ever been green has not been shown to test anything:
 | `OverlayRenderer`: `row*width+col` → `col*height+row` in the grey loop | `greyScaleIsExactOnA4x2Image` |
 | `OverlayRenderer`: the `MaskWriter.paint` call removed | `maskedPixelGetsTheChannelColourAndOthersKeepTheirGrey`, `innerRegionWinsWhereChannelsOverlap` |
 | `OverlayRenderer`: one channel dropped when packing the grey | `greyScaleIsExactOnA4x2Image` |
+| the check for NaN and infinite input removed | `nanIsRejectedWithItsIndex`, `infinityIsRejectedWithItsIndex` |
+| the check for non-finite logits removed | `finiteInputThatOverflowsInsideTheModelIsAServerError` |
+| the exception message put into the 500 body | `engineDetailsStayOutOfTheErrorBody` |
+
+The breaks for the other API tests are listed in [docs/progress.md](docs/progress.md).
 
 ## Project structure
 
@@ -313,9 +320,9 @@ are in [`docs/progress.md`](docs/progress.md).
 ## Still open
 
 - Phase 2: the Spring Boot REST service around the verified path. The endpoints and their
-  error responses work; automated tests for the service and usage instructions are still to come.
-- Coverage is measured at 50.2% against a target of 80%. `Benchmark`, `Main` and the `api` classes
-  have no tests and account for most of the gap, and the build does not enforce the target yet.
+  error responses work and are tested; usage instructions are still to come.
+- Instruction coverage is 67.5% against a target of 80%. `Benchmark` and `Main` have no tests; without
+  them it is 92.3%. The build does not enforce the target.
 - The checkpoint that produced the training notebook's reported Dice is gone, so those figures can
   never be tied back to a file. Retraining would produce a *third* checkpoint and fix nothing unless
   the notebook is hardened first — evaluate the checkpoint reloaded from disk rather than the model
