@@ -63,7 +63,7 @@ covers nearly all of TC and is drawn on top of it.
 
 The Java–Python figure is 0.0 here but is not asserted as equality: ONNX Runtime's CPU kernels pick
 the summation order by instruction set and thread count, and float addition is not associative, so a
-difference around 1e-6 is legitimate on other hardware.
+difference around 1e-5 is legitimate on other hardware.
 
 ```
 Output shape: [1, 3, 240, 240]
@@ -292,7 +292,7 @@ touch the model. `SegmentationControllerTest` checks status codes and error bodi
 service. `SegmentationApiTest` sends the reference slice through the whole application and compares the
 returned overlay, pixel by pixel, with the one drawn from the PyTorch logits.
 
-Each check was verified by breaking the code on purpose and watching it fail, because a test that has
+The checks below were verified by breaking the code on purpose and watching it fail, because a test that has
 only ever been green has not been shown to test anything:
 
 | Mutation | Caught by |
@@ -383,7 +383,7 @@ are in [`docs/progress.md`](docs/progress.md).
   onnxruntime run was 1e-5, set on the one machine the project had ever run on, where the difference
   is 0.0. The GitHub runner measures 1.5258789e-5 — exactly 2^-16, reproduced on two runners — and
   the suite went red on the first push. The note explaining why that figure could not be asserted as
-  equality had been written weeks earlier; it took a second machine to turn it into a number. The
+  equality had been written days earlier; it took a second machine to turn it into a number. The
   tolerance is now 1e-4: about 6.5x the measurement, 10x tighter than the acceptance criterion, and
   still far below the 4.67e-3 margin that keeps the masks identical.
 - **The mask test needed an absolute number.** Comparing the Java mask to the PyTorch mask was a

@@ -2,11 +2,11 @@
 
 ## Where we are
 
-- **Progress:** `███████████████████░░` **90%**, 19 of 21 plan rows done (phase 1: 11 of 11, phase 2: 8
+- **Progress:** `████████████████████░` **95%**, 20 of 21 plan rows done (phase 1: 12 of 12, phase 2: 8
   of 9). The bar is 21 characters wide, one per row, filled for each ✅ in the plan table. These count items, not effort:
   phase 2 is a whole Spring Boot service, and step 20 (a Dockerfile) is optional. Update the
   bar, the percentage and the counts whenever a row in the plan table flips to ✅. The latency measurement is done but is not
-  one of the 21: it was never a planned row, it is an extra measurement like the Dice one, and
+  one of the 21: unlike the Dice measurement, which has a row, it was never a planned row, and
   inventing a row for it after the fact would make the percentages mean something different than they
   did yesterday.
 - **The total moved from 19 to 21 on purpose.** Phase 2 was planned in detail before its first line of
@@ -40,7 +40,7 @@ Phase 1 — core (Java + ONNX Runtime, no Spring)
 | —   | Extra measurement: Dice on tumor-only slices vs all slices             | ✅      |
 | 11  | README                                                                 | ✅      |
 
-Phase 2 — Spring Boot REST service (phase 1 is closed, so this is what is next)
+Phase 2 — Spring Boot REST service
 
 | #   | Step                                                                          | Status |
 | --- | ----------------------------------------------------------------------------- | ------ |
@@ -54,8 +54,7 @@ Phase 2 — Spring Boot REST service (phase 1 is closed, so this is what is next
 | 19  | README and progress log for phase 2                                           | ✅      |
 | 20  | Optional: a Dockerfile (chosen over springdoc-openapi)                        | ⬜      |
 
-Not plan rows, recorded under "Results so far": the Dice measurement in three columns, and the
-inference latency measurement (`Benchmark.java`).
+Not a plan row, recorded under "Results so far": the inference latency measurement (`Benchmark.java`).
 
 ## Still open
 
@@ -67,8 +66,6 @@ Work deliberately left for later. None of it blocks the next step.
 - **The service is for local use only.** It listens on 127.0.0.1 and has no authentication, HTTPS or
   rate limit. In step 20 the address must be 0.0.0.0 inside
   the container, with the port published as `-p 127.0.0.1:8080:8080` so that it stays local on the host.
-- **The training run's overall Dice (0.8980 / 0.9363 / 0.9290)** has not been re-measured here; see
-  "Extra measurement — Dice in three columns".
 - **Mockito self-attach warning on JDK 25** is accepted for now. Do not touch `argLine` for it.
 
 ## Results so far
