@@ -41,6 +41,33 @@ The Java–Python figure is 0.0 on this machine but is not asserted as equality:
 legitimate on other hardware. The reason, and the figure from the GitHub runner, are under
 [continuous integration](progress.md#continuous-integration).
 
+## Java and PyTorch on 30 slices
+
+20 tumour and 10 tumour-free test slices, chosen with a fixed seed from the ground truth only, at most two per
+patient, without the reference slice. The criterion is the same: max abs logit difference < 1e-3 and 0
+differing mask pixels.
+
+| | Result |
+|---|---|
+| Slices that pass | **17 of 30** (13 of 20 tumour, 4 of 10 tumour-free) |
+| Slices that fail | **13 of 30**, all on the logit difference |
+| Differing mask pixels | **0** in WT, TC and ET, over 5,184,000 logits |
+| Max abs logit difference | 2.14e-4 to 7.58e-3 |
+| Logit closest to zero, PyTorch / Java | 4.10e-4 / 3.39e-4 |
+
+The cause of the failures is rounding in ONNX Runtime's `GlobalAveragePool`, not the Java code. **The
+agreement of the masks is an observation, not a guarantee:** on three slices the largest difference is bigger
+than the logit closest to zero. Per slice: [`slice_comparison.json`](../export/slice_comparison.json). Method,
+investigation and limits: [progress log](progress.md#extra-measurement--java-and-pytorch-on-30-slices).
+
+The slices are BraTS data and are not in the repository. With them unpacked in `out/slices/`:
+
+```bash
+./mvnw test-compile dependency:copy-dependencies -DoutputDirectory=target/deps
+# Windows: use ';' as the classpath separator instead of ':'.
+java --enable-native-access=ALL-UNNAMED -cp "target/test-classes:target/classes:target/deps/*" com.mehmetgokgul.SliceComparison
+```
+
 ## Dice on the test set
 
 Measured in Python, not in Java, on all 4053 test slices with

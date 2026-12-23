@@ -36,11 +36,13 @@ curl -F "slice=@export/input.bin" http://localhost:8080/api/segment -o overlay.p
 | Java vs PyTorch, differing mask pixels | **0 of 57600** in each of WT, TC, ET | 0 |
 | Java vs Python onnxruntime, max abs logit difference | **0.0** on the development laptop | < 1e-4 |
 | Predicted pixels (WT / TC / ET) | **2117 / 401 / 397** | matches the Python measurement |
+| Java vs PyTorch on 30 more test slices | **17 of 30 pass**: 0 differing mask pixels in all 30, but 13 exceed the logit limit (largest 7.58e-3) | < 1e-3 and 0 pixels |
 | Dice on the test set, measured in Python | **WT 0.8374** (n=1829), **TC 0.8346** (n=1222), **ET 0.8065** (n=1188) | measured, not a target |
 | Inference latency, median / p95 of 100 runs | **20.113 ms / 23.902 ms** | measured, not a target |
 
-The first four rows and the latency are for one reference slice. In the Dice row, n is the number of test
-slices where that channel's ground truth is not empty. The training notebook averaged over all slices; its
+The first four rows and the latency are for one reference slice. The 13 failures come from rounding in ONNX
+Runtime's average pooling: see [the 30-slice check](docs/measurements.md#java-and-pytorch-on-30-slices). In the Dice
+row, n is the number of test slices where that channel's ground truth is not empty. The training notebook averaged over all slices; its
 figures are higher and cannot be reproduced with the committed weights: see
 [the Dice section](docs/measurements.md#dice-on-the-test-set).
 
@@ -133,13 +135,13 @@ Errors are `application/problem+json`:
 | `MaskWriter`, `OverlayRenderer`, `TumorChannel` | the mask PNG, the overlay, channel index, colour and paint order |
 | `Main`, `Benchmark` | console comparison; latency |
 | `api/` | Spring Boot: entry point, model bean, controller, service, exception handler |
-| `kaggle/` | Python: reference slice, ONNX export and verification, Dice |
-| `export/` | `unet.onnx`, reference tensors, `meta.json`, `dice.json` |
+| `kaggle/` | Python: reference slice, ONNX export and verification, Dice, the 30 slices |
+| `export/` | `unet.onnx`, reference tensors, `meta.json`, `dice.json`, `slice_comparison.json` |
 
 ## More detail
 
 - [Engineering notes](docs/engineering-notes.md): data flow, tech stack, six findings, what is out of scope and why
-- [Measurements](docs/measurements.md): reference slice, Dice in three columns, latency
+- [Measurements](docs/measurements.md): reference slice, the 30-slice check, Dice in three columns, latency
 - [Testing](docs/testing.md): what the tests prove, and the deliberate breaks they caught
 - [Progress log](docs/progress.md): every step, decision and dead end
 
