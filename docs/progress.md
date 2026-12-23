@@ -2,9 +2,9 @@
 
 ## Where we are
 
-- **Progress:** `████████████████████░` **95%**, 20 of 21 plan rows done (phase 1: 12 of 12, phase 2: 8
+- **Progress:** `█████████████████████` **100%**, 21 of 21 plan rows done (phase 1: 12 of 12, phase 2: 9
   of 9). The bar is 21 characters wide, one per row, filled for each ✅ in the plan table. These count items, not effort:
-  phase 2 is a whole Spring Boot service, and step 20 (a Dockerfile) is optional. Update the
+  phase 2 is a whole Spring Boot service, and step 20 (a Dockerfile) was optional. Update the
   bar, the percentage and the counts whenever a row in the plan table flips to ✅. The latency measurement is done but is not
   one of the 21: unlike the Dice measurement, which has a row, it was never a planned row, and
   inventing a row for it after the fact would make the percentages mean something different than they
@@ -14,8 +14,9 @@
   optional 18. Nothing was done and nothing was dropped; the same work is split into eight rows instead
   of six, so 12 of 19 (63%) became 12 of 21 (57%) without any step changing status.
 - **Done:** steps 1–11 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG, split into classes, JUnit 5 test, README).
-- **Next:** step 20, a Dockerfile. The Spring Boot REST service around the verified path is finished
-  (steps 12–19). Phase 1 is closed: the Dice measurement is resolved and published (the training
+- **Next:** nothing planned; every row is done. What was left out on purpose is under "Still open". The
+  Spring Boot REST service around the verified path is finished and runs in a container
+  (steps 12–20). Phase 1 is closed: the Dice measurement is resolved and published (the training
   notebook's figures belong to a different checkpoint, proven under "Extra measurement" below), and
   the latency measurement is written and run. The suite is 34 tests across `LogitsTest`,
   `MaskWriterTest`, `OverlayRendererTest`, `SegmentationModelTest`, `TensorLoaderTest`,
@@ -52,20 +53,26 @@ Phase 2 — Spring Boot REST service
 | 17  | Errors: 400 for bad input, 500 without engine detail, `ProblemDetail` bodies  | ✅      |
 | 18  | Tests: controller (MockMvc), HTTP path against PyTorch, coverage re-measured  | ✅      |
 | 19  | README and progress log for phase 2                                           | ✅      |
-| 20  | Optional: a Dockerfile (chosen over springdoc-openapi)                        | ⬜      |
+| 20  | Optional: a Dockerfile (chosen over springdoc-openapi)                        | ✅      |
 
 Not a plan row, recorded under "Results so far": the inference latency measurement (`Benchmark.java`).
 
 ## Still open
 
-Work deliberately left for later. None of it blocks the next step.
+Work deliberately left out. None of it blocks using the service locally.
 
 - **The service does not check that input values are meaningful, only that they are finite.** A single
   1e6 in the T1 channel or a file saved as big-endian still gets a 200 (the first with 31389 coloured
   pixels instead of 2117, the second with an empty mask). A range check is deliberately left out.
-- **The service is for local use only.** It listens on 127.0.0.1 and has no authentication, HTTPS or
-  rate limit. In step 20 the address must be 0.0.0.0 inside
-  the container, with the port published as `-p 127.0.0.1:8080:8080` so that it stays local on the host.
+- **The service is for local use only.** It has no authentication, HTTPS or rate limit. Started with
+  Maven, it listens on 127.0.0.1. In the container it listens on 0.0.0.0, and publishing the port as
+  `-p 127.0.0.1:8080:8080` keeps it local on the host.
+- **ONNX Runtime telemetry is not turned off on Windows.** `ORT_DISABLE_TELEMETRY` has no effect on the
+  Windows DLL; the way there is `OrtEnvironment.setTelemetry(false)`, and the code does not call it.
+  Step 20 changed no Java code, and the call can only come after the environment is created, when the
+  first events may already be out. The DLL hands its events to Windows (ETW); whether Windows sends
+  them on depends on its diagnostic data setting, which was not looked at.
+- **CI does not build the image.** It runs the tests only, so a broken Dockerfile would not turn it red.
 - **Mockito self-attach warning on JDK 25** is accepted for now. Do not touch `argLine` for it.
 
 ## Results so far
@@ -524,6 +531,34 @@ is recorded instead of sitting silently at 0.
 - Side effect: `clean test -Dtest=LogitsTest` alone covers 0.14 and fails the build.
   `-Djacoco.haltOnFailure=false` turns the failure into a warning.
 
+### Step 20 — Dockerfile
+- Two stages: `eclipse-temurin:25-jdk` builds the jar, `eclipse-temurin:25-jre` runs it. The final image
+  gets only the jar and `export/unet.onnx`. Not Alpine, because ONNX Runtime's Linux library needs glibc.
+- The tags move with new Temurin releases, so two builds at different times can differ.
+- The image build skips the tests: CI runs them, and the reference tensors they need are not copied in.
+  Maven's repository is a cache mount, so a source change does not download the dependencies again.
+- `SERVER_ADDRESS=0.0.0.0` overrides `server.address=127.0.0.1` in the container only, because a published
+  port cannot reach the container's own loopback. `-p 127.0.0.1:8080:8080` keeps it local: a request to
+  the host's other IPv4 addresses was refused.
+- The process runs as uid 10001 and cannot write to `/app`.
+- `.dockerignore` keeps `.git`, the `.pth` file, the notebook and private notes out of the build. None of
+  them is in the final image.
+- Checked against the running container: health 200; `export/input.bin` gives a PNG byte-identical to
+  `docs/overlay.png`; wrong size 400, over 1 MB 413, not multipart 415. The 400, 413 and 415 were seen
+  before the telemetry variable was added and not repeated after it.
+- Measured on this laptop with Rancher Desktop, one run each: startup 1.7 s, 286 MiB of memory after one
+  segmentation, `docker stop` 0.4 s with a graceful shutdown. Image: 213 MB content size, 670 MB on disk.
+- **Telemetry finding.** The first container logged `Failed to persist telemetry device ID`. ONNX
+  Runtime's Privacy.md says telemetry is on by default in the official builds and goes to Microsoft over
+  HTTPS on Linux. The image now sets `ORT_DISABLE_TELEMETRY=1`.
+  - Two containers were watched side by side for about 12 seconds. The one without the variable had
+    outgoing connections to port 443 and the warning; the one with it had neither.
+  - Not checked: what those connections carried, and who owns the IP address.
+  - The Windows DLL in the 1.32.0 Maven jar contains neither the collector address nor the variable's
+    name, but it does contain the ETW provider. Privacy.md describes the official Windows builds
+    differently, so this rests on the strings in the file.
+  - The Linux and macOS libraries in the jar contain both strings. Only Linux was run.
+
 ### Continuous integration
 - `.github/workflows/ci.yml`: `ubuntu-latest`, Temurin JDK 25, `./mvnw -B --no-transfer-progress
   clean test` on every push to `main`, on pull requests and on demand. `permissions: contents: read`,
@@ -808,3 +843,4 @@ separator depends on the machine's language cannot be pasted into a README.
 | `export/meta.json` | Slice name, shapes, versions |
 | `kaggle/03_measure_dice.py` | Dice in three columns + the three diagnostics (cells I–M) |
 | `src/main/java/com/mehmetgokgul/Benchmark.java` | Latency: model load, 10 warm-up + 100 timed runs |
+| `Dockerfile`, `.dockerignore` | Image of the service |

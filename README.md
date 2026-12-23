@@ -133,6 +133,28 @@ curl -F "slice=@export/input.bin" http://localhost:8080/api/segment -o overlay.p
 
 <img src="docs/overlay.png" width="240" alt="Predicted mask drawn over the FLAIR channel of the reference slice">
 
+### With Docker
+
+Needs only Docker, no JDK. From the repository root:
+
+```bash
+docker build -t brats-onnx-api .
+docker run --rm -p 127.0.0.1:8080:8080 brats-onnx-api
+```
+
+The `curl` commands above work unchanged. The image build skips the tests; CI runs them.
+
+### ONNX Runtime telemetry
+
+The official ONNX Runtime packages have usage telemetry on by default
+([Privacy.md](https://github.com/microsoft/onnxruntime/blob/v1.32.0/docs/Privacy.md)).
+
+- **Docker image:** turned off with `ORT_DISABLE_TELEMETRY=1`.
+- **Linux and macOS (Apple Silicon) without Docker:** on, unless the same variable is set before the
+  service starts: `ORT_DISABLE_TELEMETRY=1 ./mvnw spring-boot:run`.
+- **Windows without Docker:** the variable has no effect on the DLL in the Maven package. That DLL hands
+  its events to Windows (ETW), and the service does not turn this off.
+
 ### Input format
 
 The `slice` part is a raw file with no header:
@@ -169,8 +191,9 @@ Errors are `application/problem+json`:
 {"detail":"Expected 921600 bytes but got 691200","status":400,"title":"Bad Request"}
 ```
 
-The service is for local use: it listens on 127.0.0.1 only and has no authentication, HTTPS or rate
-limit.
+The service is for local use: it has no authentication, HTTPS or rate limit. Started with Maven, it
+listens on 127.0.0.1 only. Inside the container it listens on 0.0.0.0, and `-p 127.0.0.1:8080:8080` is
+what keeps it local; `-p 8080:8080` would open it to the network.
 
 ### Out of scope, and why
 
@@ -341,6 +364,7 @@ kaggle/
 └── 03_measure_dice.py             Dice in three columns + three provenance diagnostics
 export/                            unet.onnx · input.bin · logits_torch.bin · logits_onnx.bin · meta.json · dice.json
 docs/progress.md                   step-by-step log: measurements, decisions, dead ends
+Dockerfile · .dockerignore         two-stage image of the service: JDK 25 build, JRE 25 runtime
 ```
 
 ## Tech stack
@@ -353,6 +377,7 @@ docs/progress.md                   step-by-step log: measurements, decisions, de
 | Inference | Java 25 + onnxruntime 1.32.0 — the same version as the Python side, so both run the same engine on the same graph |
 | Build | Maven wrapper, `maven.compiler.release` 25, `-Xlint:all` passed from the build |
 | Service | Spring Boot 4.2.0, Spring MVC |
+| Container | Docker, two stages: `eclipse-temurin:25-jdk` to build, `eclipse-temurin:25-jre` to run |
 | Tests | JUnit 6.1.3, maven-surefire-plugin 3.6.1, JaCoCo 0.8.14 |
 | Output | `javax.imageio` PNG |
 
@@ -437,7 +462,7 @@ diagnosis or any clinical decision.**
 
 ## License
 
-The code in this repository (`src/`, `kaggle/`, `pom.xml`) is MIT licensed — see [LICENSE](LICENSE).
+The code in this repository (`src/`, `kaggle/`, `pom.xml`, `Dockerfile`) is MIT licensed — see [LICENSE](LICENSE).
 
 The license does **not** cover the BraTS-derived tensors in `export/`, the trained weights, or the
 images in `docs/` (`mask.png`, `overlay.png`); those stay under the BraTS terms described above.
