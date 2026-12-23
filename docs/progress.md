@@ -2,17 +2,24 @@
 
 ## Where we are
 
-- **Progress:** 12 of 12 phase-1 items (100%), 12 of 19 overall (63%). These count items, not effort:
-  phase 2 is a whole Spring Boot service, and step 18 (Docker) is optional. Update the two counts
-  whenever a row in the plan table flips to ✅. The latency measurement is done but is not one of the
-  19: it was never a planned row, it is an extra measurement like the Dice one, and inventing a row
-  for it after the fact would make the percentages mean something different than they did yesterday.
+- **Progress:** `████████████████████░` **95%**, 20 of 21 plan rows done (phase 1: 12 of 12, phase 2: 8
+  of 9). The bar is 21 characters wide, one per row, filled for each ✅ in the plan table. These count items, not effort:
+  phase 2 is a whole Spring Boot service, and step 20 (a Dockerfile) is optional. Update the
+  bar, the percentage and the counts whenever a row in the plan table flips to ✅. The latency measurement is done but is not
+  one of the 21: unlike the Dice measurement, which has a row, it was never a planned row, and
+  inventing a row for it after the fact would make the percentages mean something different than they
+  did yesterday.
+- **The total moved from 19 to 21 on purpose.** Phase 2 was planned in detail before its first line of
+  code and came out as steps 12–19 plus an optional 20, where the earlier outline had 12–17 plus an
+  optional 18. Nothing was done and nothing was dropped; the same work is split into eight rows instead
+  of six, so 12 of 19 (63%) became 12 of 21 (57%) without any step changing status.
 - **Done:** steps 1–11 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG, split into classes, JUnit 5 test, README).
-- **Next:** phase 2, the Spring Boot REST service around the verified path (steps 12-17, Docker
-  optional at 18). Phase 1 is closed: the Dice measurement is resolved and published (the training
+- **Next:** step 20, a Dockerfile. The Spring Boot REST service around the verified path is finished
+  (steps 12–19). Phase 1 is closed: the Dice measurement is resolved and published (the training
   notebook's figures belong to a different checkpoint, proven under "Extra measurement" below), and
-  the latency measurement is written and run. The suite is 12 tests across `LogitsTest`,
-  `MaskWriterTest` and `SegmentationModelTest`, green locally and in CI on JDK 25.
+  the latency measurement is written and run. The suite is 34 tests across `LogitsTest`,
+  `MaskWriterTest`, `OverlayRendererTest`, `SegmentationModelTest`, `TensorLoaderTest`,
+  `SegmentationControllerTest` and `SegmentationApiTest`, green locally on JDK 25.
 
 ## Plan
 
@@ -33,10 +40,33 @@ Phase 1 — core (Java + ONNX Runtime, no Spring)
 | —   | Extra measurement: Dice on tumor-only slices vs all slices             | ✅      |
 | 11  | README                                                                 | ✅      |
 
-Phase 2 — Spring Boot REST service (phase 1 is closed, so this is what is next): steps 12–17, Docker optional (18).
+Phase 2 — Spring Boot REST service
 
-Not plan rows, recorded under "Results so far": the Dice measurement in three columns, and the
-inference latency measurement (`Benchmark.java`).
+| #   | Step                                                                          | Status |
+| --- | ----------------------------------------------------------------------------- | ------ |
+| 12  | Spring Boot 4.2.0 in the existing Maven project (parent, webmvc starters)     | ✅      |
+| 13  | Model loaded once at startup as a bean, session closed on shutdown            | ✅      |
+| 14  | `MaskWriter` paints onto a given image; `write` and its PNG unchanged         | ✅      |
+| 15  | `OverlayRenderer`: FLAIR as grey, mask painted on top                         | ✅      |
+| 16  | `POST /api/segment` (multipart `slice` → PNG) and `GET /api/health`           | ✅      |
+| 17  | Errors: 400 for bad input, 500 without engine detail, `ProblemDetail` bodies  | ✅      |
+| 18  | Tests: controller (MockMvc), HTTP path against PyTorch, coverage re-measured  | ✅      |
+| 19  | README and progress log for phase 2                                           | ✅      |
+| 20  | Optional: a Dockerfile (chosen over springdoc-openapi)                        | ⬜      |
+
+Not a plan row, recorded under "Results so far": the inference latency measurement (`Benchmark.java`).
+
+## Still open
+
+Work deliberately left for later. None of it blocks the next step.
+
+- **The service does not check that input values are meaningful, only that they are finite.** A single
+  1e6 in the T1 channel or a file saved as big-endian still gets a 200 (the first with 31389 coloured
+  pixels instead of 2117, the second with an empty mask). A range check is deliberately left out.
+- **The service is for local use only.** It listens on 127.0.0.1 and has no authentication, HTTPS or
+  rate limit. In step 20 the address must be 0.0.0.0 inside
+  the container, with the port published as `-p 127.0.0.1:8080:8080` so that it stays local on the host.
+- **Mockito self-attach warning on JDK 25** is accepted for now. Do not touch `argLine` for it.
 
 ## Results so far
 
@@ -263,14 +293,14 @@ and recorded here; each fix was checked by breaking it on purpose first.
 
 Two items deliberately left for later. Neither blocks phase 2.
 
-- **`TensorLoader` drops a trailing partial float.** `asFloatBuffer()` takes whole floats only, so a
+- **`TensorLoader` drops a trailing partial float.** (Closed in step 16.) `asFloatBuffer()` takes whole floats only, so a
   file whose size is not a multiple of 4 loses its last 1-3 bytes without complaint. A truncated file
   still fails loudly downstream — `requireSameLength` for the references, `createTensor` for the
   input — but the message points at the shape rather than at the file. A
   `bytes.length % Float.BYTES != 0` check would name the real cause. Not needed while every file is
   generated by `kaggle/01_prepare_slice.py`; fix it when phase 2 reads files this project did not
   generate.
-- **Coverage is 54.7%, the target is 80%.** JaCoCo 0.8.14 is in `pom.xml` and the report is written to
+- **Coverage was 54.7% at this point, the target is 80%** (current figures under step 19). JaCoCo 0.8.14 is in `pom.xml` and the report is written to
   `target/site/jacoco/` on every `test` run; 54.7% is instruction coverage over the 12 tests.
   `Benchmark` (205 of 205 instructions missed) and `Main` (86 of 86) have no tests and account for 291
   of the 339 missed instructions; `SegmentationModel` is at about 75%, `MaskWriter` at 94%, and
@@ -283,6 +313,216 @@ left in `/kaggle/working`, so the Dice table was first transcribed by hand, is n
 surefire `argLine` now reads `@{argLine} --enable-native-access=ALL-UNNAMED`, so the JaCoCo agent
 attaches; the log shows `argLine set to -javaagent:…org.jacoco.agent-0.8.14-runtime.jar`, and coverage
 is recorded instead of sitting silently at 0.
+
+### Step 12 — Spring Boot in the existing Maven project
+- `spring-boot-starter-parent` 4.2.0 is the parent, with `java.version` 25. The project's own
+  `junit-bom` import is gone: Boot manages JUnit at the same 6.1.3, and a second source would silently
+  override Boot's version after an upgrade. `onnxruntime` keeps an explicit version, Boot does not
+  manage it.
+- Starters: `spring-boot-starter-webmvc`, and `spring-boot-starter-webmvc-test` in test scope.
+- `BratsApiApplication` sits in `com.mehmetgokgul.api`, so component scanning covers only that package
+  and the core classes stay free of Spring. `spring-boot-maven-plugin` names it as `mainClass`, because
+  the project has three classes with a `main`.
+- Checked: the 12 tests of that time stayed green, the JaCoCo agent still attaches, `effective-pom`
+  keeps surefire 3.6.1 and JaCoCo 0.8.14, and the class files are major version 69 (Java 25).
+
+### Step 13 — model as a Spring bean
+- `com.mehmetgokgul.api.ModelConfig` is a separate `@Configuration` with one `@Bean`,
+  `segmentationModel`. It is not on `BratsApiApplication`, so a later `@WebMvcTest` will not load
+  ONNX Runtime. The model path comes from `brats.model-path` in `application.properties`
+  (`export/unet.onnx`, relative to the working directory, so run from the project root).
+- No `destroyMethod` is set: Spring infers `close()` on a bean that is `AutoCloseable`. Checked with a
+  temporary `println` in `close()`: it printed once after `Graceful shutdown complete` on Ctrl+C.
+  The `println` was removed afterwards.
+- Failure path checked: starting with `--brats.model-path=export/nope.onnx` stops the app with
+  `InferenceException: Could not load the ONNX model from export/nope.onnx`.
+- Starting normally: `Tomcat started on port 8080`, and `mvnw test` stays green.
+- No lock around `infer`. ONNX Runtime's own design page allows it: "Multiple threads can invoke the
+  `Run()` method on the same inference session object"
+  (https://onnxruntime.ai/docs/reference/high-level-design.html, found in step 19). The Java API pages
+  do not mention it, and concurrent requests have not been tested here.
+- `out/mask.png`, last written by `Main` in step 14, is byte-identical to `docs/mask.png`, the copy
+  made in step 11 (`cmp`), so phase 2 has not changed the output so far.
+
+### Step 14 — MaskWriter paints onto a given image
+- `MaskWriter.paint(boolean[] mask, BufferedImage image)` is new and package-private. It takes width
+  and height from the image, not from parameters, so they cannot disagree with it. It owns the mask
+  length check and the `inPaintOrder()` loop, and it only sets pixels where the mask is true.
+- `write` keeps its signature. It builds the image, calls `paint`, then creates the parent directory
+  and encodes the PNG. The directory is created after `paint`, so a rejected mask creates nothing.
+- Two tests added (14 in total, all green): `paint` leaves unmasked pixels of a grey image grey, and
+  `paint` rejects a mask whose length does not match the image. The three earlier `MaskWriterTest`
+  tests pass unedited.
+- `out/mask.png` from `Main` is byte-identical before and after (`cmp` printed nothing, both 614
+  bytes). The "before" file was made by stashing the change and running the previous code.
+
+### Step 15 — OverlayRenderer
+- `OverlayRenderer.render(float[] flair, boolean[] mask, int width, int height)` returns a
+  `BufferedImage`: the FLAIR plane as grey, with the mask painted on top by `MaskWriter.paint`. It is
+  package-private in the core package, a `final` class with a private constructor like `MaskWriter`.
+  It takes the FLAIR plane only, not the 4-channel input, so it does not know the tensor layout; step
+  16 slices channel 0 out. It returns an image, not a file, because PNG encoding belongs to the HTTP
+  response in step 16.
+- Grey is min-max over the slice: `round((v - min) / (max - min) * 255)`, packed as
+  `g<<16 | g<<8 | g`. The background is black, so the brain looks slightly dim; percentile clipping
+  would look better and nobody asked for it.
+- A FLAIR plane of the wrong length throws `IllegalArgumentException` naming both numbers. The mask
+  length check is not repeated: it lives in `paint`, and a test proves `render` goes through it.
+- Paint is solid, no alpha, in the order WT, TC, ET, exactly as `write` does.
+- Seven tests added (21 in total, all green). Written first and run red against a stub that threw
+  `UnsupportedOperationException`: 7 failed, the other 14 stayed green. The image is 4x2, not square.
+  Expected greys are hardcoded literals (0, 36, 73, 109, 146, 182, 219, 255), not recomputed with the
+  formula.
+- **The constant-plane test cannot catch removal of its own guard.** With `min == max` the formula
+  gives `0f/0f` = NaN, `NaN * 255` = NaN and `Math.round(NaN)` = 0, which is black, the intended
+  result. Deleting the `max > min` check leaves `constantPlaneRendersBlackWithoutThrowing` green.
+  The guard stays for explicit intent and the test is a regression test (does not throw, renders
+  black). `constantPlaneStillGetsTheMaskPainted` guards the other risk, an early return that skips
+  `paint`.
+- Mutations, each applied, run and reverted:
+
+| Mutation | Caught by |
+|---|---|
+| `row*width+col` → `col*height+row` in the grey loop | `greyScaleIsExactOnA4x2Image` (6 pixels), `maskedPixelGetsTheChannelColourAndOthersKeepTheirGrey` |
+| remove the `MaskWriter.paint` call | `constantPlaneStillGetsTheMaskPainted`, `innerRegionWinsWhereChannelsOverlap`, `maskedPixelGetsTheChannelColourAndOthersKeepTheirGrey`, `rejectsMaskOfTheWrongLength` |
+| pack `(g<<16)\|(g<<8)` instead of all three channels | `greyScaleIsExactOnA4x2Image` (7 pixels), `maskedPixelGetsTheChannelColourAndOthersKeepTheirGrey` |
+
+- NaN and Inf in `flair` are not checked here. Min and max would become NaN and the grey is garbage.
+  Step 17 rejects them at the API boundary with a 400, as agreed.
+- Coverage re-measured after this step: 59.9%, with `OverlayRenderer` fully covered.
+
+### Step 16 — the segment and health endpoints
+- `TensorLoader.fromBytes(byte[])` is new and `load(path)` delegates to it. A length that is not a
+  multiple of 4 throws `IllegalArgumentException` naming the length, which closes the partial float
+  item. Two tests added (23 in total, all green), run red first against a stub that threw
+  `UnsupportedOperationException`. The expected bytes are written by hand, not built with `ByteBuffer`.
+- `SegmentationModel.inputLength()` multiplies `INPUT_SHAPE` (230400 floats), so the expected upload
+  size of 921600 bytes is not repeated in the API. `OverlayRenderer.render` is now `public`.
+- `SegmentationService` runs the model, thresholds, takes channel 0 as FLAIR, renders the overlay and
+  encodes the PNG in memory. It knows nothing about HTTP.
+- `SegmentationController` checks the upload size before calling the service. The check lives there so
+  that a controller test with a mocked service still exercises it.
+- `consumes = multipart/form-data` on the POST: without it, a request that is not multipart ended in a
+  500 in a throwaway app; with it the answer is 415.
+- The multipart limits (1MB per file, 10MB per request) are Spring's defaults, written out explicitly.
+- Checked against the running application with `curl`:
+
+| Request | Status |
+|---|---|
+| `GET /api/health` | 200, `ok` |
+| `slice` = `export/input.bin` | 200, `image/png` |
+| `slice` = `export/logits_onnx.bin` (691200 bytes) | 400 |
+| file sent under another part name | 400 |
+| `slice` of 1200000 bytes | 413 |
+| POST without multipart | 415 |
+
+- The returned overlay has 2117 coloured pixels. All of them match `docs/mask.png` in place and colour,
+  and every other pixel is grey.
+- `/api/health` answering means the model loaded, because a failed bean stops startup. It does not
+  prove that inference works.
+- No automated test covered the service or the controller at this point; step 18 added them.
+
+### Step 17 — error responses
+- **A single NaN used to get a 200.** It makes all 172800 logits non-finite, `NaN > 0` is false, and the
+  mask comes out empty. With the NaN in FLAIR the picture is black; in T1 it is a normal-looking brain
+  with no tumour, which is worse. The controller now answers 400 and names the index.
+- **Checking the input is not enough.** One value of 3e38 is finite, passes that check and overflows
+  inside the model, with the same result. `SegmentationService` therefore checks the logits too and
+  throws `IllegalStateException`. That is a 500, because at that point the server cannot tell whether
+  the input or the model is at fault.
+- `spring.mvc.problemdetails.enabled=true` gives Spring's own errors an RFC 9457 body. The status codes
+  do not change.
+- `ApiExceptionHandler` covers the rest: `MultipartException` is a 400, any other exception a 500 with
+  a fixed sentence. The exception itself goes to the log only.
+- The property and the handler belong together. Without the property, the `Exception` method also catches
+  Spring's errors, and 400, 404, 405, 413 and 415 all became 500 in a throwaway copy.
+- `MultipartException` needs its own method because Spring's advice only knows its subclass
+  `MaxUploadSizeExceededException`. Without it, a missing boundary or a cut-off body was a 500.
+- `server.address=127.0.0.1`: by default Tomcat listens on every network interface.
+- Checked against the running application with `curl`; every error body is `application/problem+json`:
+
+| Request | Status | `detail` |
+|---|---|---|
+| `slice` = `export/input.bin` | 200 | PNG, byte-identical to the one before this step |
+| `slice` of 691200 bytes | 400 | `Expected 921600 bytes but got 691200` |
+| empty file | 400 | `Expected 921600 bytes but got 0` |
+| another part name | 400 | `Required part 'slice' is not present.` |
+| NaN in FLAIR / in T1 | 400 | `Value at index 1000 ...` / `Value at index 58600 is not a finite number` |
+| +Infinity / -Infinity | 400 | same sentence, with the index |
+| multipart without a boundary, or cut off | 400 | `The request is not valid multipart data.` |
+| one value of 3e38 | 500 | `The request could not be processed.` |
+| `slice` of 1200000 bytes | 413 | `Maximum upload size exceeded` |
+| POST without multipart | 415 | `Content-Type 'null' is not supported.` |
+| `GET /api/segment` | 405 | `Method 'GET' is not supported.` |
+
+- An `InferenceException("SECRET")` thrown on purpose in a throwaway copy gave the generic 500 body;
+  `SECRET` appeared only in the log.
+- Requests that Tomcat rejects before they reach Spring do not get this body.
+- No automated test covered any of this at this point; step 18 added them.
+
+### Step 18 — tests for the API
+- `SegmentationControllerTest` (9 tests) starts the web layer only, with `SegmentationService` as a
+  mock, so the model is never loaded. Every request the controller must reject also checks that the
+  service was not called.
+- `SegmentationApiTest` (2 tests) starts the whole application with the real model. The overlay for
+  `export/input.bin` must equal, pixel for pixel, the one drawn from the PyTorch logits
+  (`logits_torch.bin`). One value of 3e38 in T1 must end in a 500.
+- **What the overlay test does not prove:** the expected picture goes through the same `Logits.toMask`
+  and `OverlayRenderer.render` as the actual one, so a bug in either appears on both sides. Their own
+  tests cover them with hand-written expected values.
+- Both classes sit in `com.mehmetgokgul.api`, because the test looks for `BratsApiApplication` in its own
+  package and the ones above it.
+- MockMvc calls Spring without Tomcat or a socket. A 413 and a broken multipart body are therefore not
+  tested here; the `curl` checks of step 17 cover them.
+- The suite is 34 tests, all green. Each new test was seen failing. The breaks were applied one at a
+  time in a throwaway copy, with the whole suite run after each:
+
+| Break | Caught by |
+|---|---|
+| `health()` returns another text | `healthAnswersOk` |
+| `IMAGE_PNG` → `IMAGE_JPEG` | `validSliceReturnsThePngFromTheService` |
+| size check disabled | `sliceOfTheWrongSizeIsRejected`, `emptyFileIsRejected` |
+| size check skips empty files | `emptyFileIsRejected` |
+| `requireFinite(input)` removed | `nanIsRejectedWithItsIndex`, `infinityIsRejectedWithItsIndex` |
+| `!Float.isFinite` → `Float.isNaN` | `infinityIsRejectedWithItsIndex` |
+| only FLAIR checked for finite values | `nanIsRejectedWithItsIndex`, `infinityIsRejectedWithItsIndex` |
+| `slice` made optional | `missingSlicePartIsRejected` (500) |
+| `consumes` removed | `requestThatIsNotMultipartIsUnsupported` (400) |
+| `spring.mvc.problemdetails.enabled=false` | all six 4xx tests (500) |
+| exception message put into the 500 body | `engineDetailsStayOutOfTheErrorBody`, `finiteInputThatOverflowsInsideTheModelIsAServerError` |
+| service draws T1 instead of FLAIR | `overlayMatchesTheOneDrawnFromThePyTorchLogits` |
+| `requireFinite(logits)` removed | `finiteInputThatOverflowsInsideTheModelIsAServerError` (200) |
+
+- The comment on `consumes` in the controller was out of date. Since step 17 handles
+  `MultipartException`, leaving `consumes` out gives a 400, not a 500. The comment now says so.
+- Instruction coverage, before and after:
+
+| | Before (23 tests) | After (34 tests) |
+|---|---|---|
+| all classes | 50.2% (544 of 1083) | 67.5% (731 of 1083) |
+| without `Main` and `Benchmark` | 68.7% (544 of 792) | 92.3% (731 of 792) |
+
+- `Main` and `Benchmark` hold 291 instructions and have no tests, so the first row cannot go above
+  73.1% without testing them. The other 61 missed instructions are mostly error branches:
+  `SegmentationModel` 37, `ApiExceptionHandler` 8, `MaskWriter` 6, `SegmentationService` 5,
+  `BratsApiApplication.main` 5.
+
+### Step 19 — README for the service, coverage enforced
+- README has a "Running the service" section: start command, `curl` examples, input format, status codes,
+  and what is out of scope with the reasons. The `curl` commands were run against the running service.
+  200, 400, 413, 415 and 500 were seen again; the broken multipart body was not repeated, its 400 comes
+  from step 17.
+- `docs/overlay.png` is the service's answer for `export/input.bin`, byte-identical to the overlay of
+  step 16. It is derived from BraTS data, so both licence sentences in the README name it.
+- The build now fails below 80% instruction coverage: a JaCoCo `check` on the BUNDLE, in phase `test`,
+  after `report`. The default phase is `verify`, which CI never reaches with `clean test`.
+- `Main` and `Benchmark` are excluded from the check only. The report still shows them, and both numbers
+  are published: 67.5% with them, 92.3% without.
+- The check was seen failing: with the minimum at 0.95, in a throwaway copy, the build stopped with
+  `instructions covered ratio is 0.92, but expected minimum is 0.95`. At 0.80 all 34 tests and the check
+  pass.
+- Side effect: `clean test -Dtest=LogitsTest` alone covers 0.14 and fails the build.
+  `-Djacoco.haltOnFailure=false` turns the failure into a warning.
 
 ### Continuous integration
 - `.github/workflows/ci.yml`: `ubuntu-latest`, Temurin JDK 25, `./mvnw -B --no-transfer-progress

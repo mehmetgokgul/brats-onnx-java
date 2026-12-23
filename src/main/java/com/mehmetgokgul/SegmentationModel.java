@@ -75,6 +75,14 @@ public final class SegmentationModel implements AutoCloseable {
         return imageWidth() * imageHeight();
     }
 
+    public static int inputLength() {
+        long total = 1;
+        for (long dimension : INPUT_SHAPE) {
+            total *= dimension;
+        }
+        return Math.toIntExact(total);
+    }
+
     // Closes the session only: the environment is shared, so closing it would break other sessions.
     @Override
     public void close() {

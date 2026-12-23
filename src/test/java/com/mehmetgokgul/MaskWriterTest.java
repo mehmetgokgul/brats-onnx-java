@@ -25,6 +25,7 @@ class MaskWriterTest {
     // getRGB returns the alpha byte set on an opaque image, so compare the colour bits only.
     private static final int COLOUR_BITS = 0xFFFFFF;
     private static final int BLACK = 0x000000;
+    private static final int GREY = 0x808080;
 
     @Test
     void writesEachChannelInItsOwnColourWithTheInnerRegionOnTop(@TempDir Path directory) throws IOException {
@@ -49,6 +50,35 @@ class MaskWriterTest {
                 () -> assertEquals(TumorChannel.TC.rgb(), colourAt(image, 0, 1), "TC pixel"),
                 () -> assertEquals(TumorChannel.ET.rgb(), colourAt(image, 1, 1), "overlapping pixel"),
                 () -> assertEquals(BLACK, colourAt(image, 0, 0), "untouched pixel"));
+    }
+
+    @Test
+    void paintLeavesUnmaskedPixelsOfTheGivenImageUntouched() {
+        BufferedImage image = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+        // Fill with grey first: on a black image, "untouched" and "painted black" look the same.
+        for (int row = 0; row < HEIGHT; row++) {
+            for (int col = 0; col < WIDTH; col++) {
+                image.setRGB(col, row, GREY);
+            }
+        }
+        boolean[] mask = new boolean[TumorChannel.values().length * PIXELS_PER_CHANNEL];
+        mask[indexOf(TumorChannel.TC, 2, 1)] = true;
+
+        MaskWriter.paint(mask, image);
+
+        assertAll(
+                () -> assertEquals(TumorChannel.TC.rgb(), colourAt(image, 2, 1), "masked pixel"),
+                () -> assertEquals(GREY, colourAt(image, 0, 0), "unmasked pixel"),
+                () -> assertEquals(GREY, colourAt(image, 3, 1), "unmasked pixel in the same row"));
+    }
+
+    @Test
+    void paintRejectsAMaskThatDoesNotMatchTheImageSize() {
+        BufferedImage image = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+        // One value too many for 3 channels of 4x2: paint must check against the image it was given.
+        boolean[] wrongSize = new boolean[TumorChannel.values().length * PIXELS_PER_CHANNEL + 1];
+
+        assertThrows(IllegalArgumentException.class, () -> MaskWriter.paint(wrongSize, image));
     }
 
     @Test
