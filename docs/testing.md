@@ -2,7 +2,7 @@
 
 Back to the [README](../README.md).
 
-34 tests in seven classes:
+35 tests in eight classes:
 
 - `SegmentationModelTest` loads the model once, runs inference and compares against both references.
 - `LogitsTest`, `MaskWriterTest`, `OverlayRendererTest` and `TensorLoaderTest` use arrays small enough to work
@@ -10,6 +10,8 @@ Back to the [README](../README.md).
 - `SegmentationControllerTest` checks status codes and error bodies with a mocked service.
 - `SegmentationApiTest` sends the reference slice through the whole application and compares the returned
   overlay, pixel by pixel, with the one drawn from the PyTorch logits.
+- `ConcurrentRequestsTest` sends 40 requests from 8 threads to the real model over a real port. Each picture
+  must equal the one a single request gets.
 
 ## Deliberate breaks
 
@@ -32,6 +34,10 @@ The breaks for the API tests, including the NaN check, the logit check and the 5
 
 The `MaskWriter` test uses a 4x2 mask, not 240x240: on a square image a transposed `setRGB` gives a rotated
 picture without throwing, so only the eye would catch it.
+
+The breaks for the concurrency test, including one it misses about half the time, are in the
+[progress log](progress.md#update--concurrent-requests-and-the-docker-image-in-ci). **It is not a load test:** it
+checks that requests do not mix, and says nothing about speed or capacity.
 
 ## Coverage
 

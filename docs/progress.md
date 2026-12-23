@@ -18,9 +18,9 @@
   Spring Boot REST service around the verified path is finished and runs in a container
   (steps 12–20). Phase 1 is closed: the Dice measurement is resolved and published (the training
   notebook's figures belong to a different checkpoint, proven under "Extra measurement" below), and
-  the latency measurement is written and run. The suite is 34 tests across `LogitsTest`,
+  the latency measurement is written and run. The suite is 35 tests across `LogitsTest`,
   `MaskWriterTest`, `OverlayRendererTest`, `SegmentationModelTest`, `TensorLoaderTest`,
-  `SegmentationControllerTest` and `SegmentationApiTest`, green locally on JDK 25.
+  `SegmentationControllerTest`, `SegmentationApiTest` and `ConcurrentRequestsTest`, green locally on JDK 25.
 
 ## Plan
 
@@ -72,7 +72,6 @@ Work deliberately left out. None of it blocks using the service locally.
   Step 20 changed no Java code, and the call can only come after the environment is created, when the
   first events may already be out. The DLL hands its events to Windows (ETW); whether Windows sends
   them on depends on its diagnostic data setting, which was not looked at.
-- **CI does not build the image.** It runs the tests only, so a broken Dockerfile would not turn it red.
 - **Mockito self-attach warning on JDK 25** is accepted for now. Do not touch `argLine` for it.
 
 ## Results so far
@@ -576,6 +575,34 @@ is recorded instead of sitting silently at 0.
   [measurements.md](measurements.md) and [testing.md](testing.md). What this log already had is linked there,
   not copied.
 - Older entries here that say "the README" describe the README of their day.
+
+### Update — concurrent requests and the Docker image in CI
+- `ConcurrentRequestsTest`: 8 threads start together and send 40 requests to the real model. All must get a
+  200 and the picture a single request gets, pixel for pixel. Step 13 had left this untested.
+- It uses a real port, not MockMvc. MockMvc runs the controller on the calling thread, so Tomcat's worker
+  threads and multipart parsing would stay out of the test.
+- Four different slices are used: the reference slice and its three mirror images. With one slice, a request
+  that got another request's data would still return the right picture.
+- It cannot hang: 30 s per request, 60 s for the 40 together.
+- The service was broken in copies outside the repository. "Red" counts failed runs:
+
+| Break | Red |
+|---|---|
+| input kept in a field of the service | 3 of 3 |
+| PNG buffer shared between requests | 3 of 3 |
+| logits kept in a field of the service | 5 of 10 |
+| input kept in a field, test sends one slice only | 0 of 3 |
+| service blocks after ten calls | 1 of 1, build over in 82 s |
+
+- **A green run is not a proof.** The logits break leaves a short window and is missed about half the time.
+  The unbroken service was green in 5 of 5 runs.
+- This is not a load test. It measures no speed and no capacity.
+- The suite is 35 tests. Coverage is unchanged: 67.5% (731 of 1083), and 92.3% (731 of 792) without `Main` and
+  `Benchmark`.
+- CI has a second job, `docker`: it builds the image, starts the container, waits for `/api/health`, sends
+  `export/input.bin` and requires a 200 with `image/png`. The image is not pushed anywhere and the token stays
+  `contents: read`. It does not look at the picture; the tests do that.
+- The job's commands were tried locally first. With a wrong model path the health step failed, as it should.
 
 ### Continuous integration
 - `.github/workflows/ci.yml`: `ubuntu-latest`, Temurin JDK 25, `./mvnw -B --no-transfer-progress
