@@ -571,6 +571,12 @@ is recorded instead of sitting silently at 0.
   boundary, 413, 415, and 500 for a copy of `input.bin` with one T1 value set to 3e38. Every error is
   `application/problem+json`, and the PNG is byte-identical to `docs/overlay.png`.
 
+### Update — shorter README
+- The README went from 468 to 171 lines. The details moved to [engineering-notes.md](engineering-notes.md),
+  [measurements.md](measurements.md) and [testing.md](testing.md). What this log already had is linked there,
+  not copied.
+- Older entries here that say "the README" describe the README of their day.
+
 ### Continuous integration
 - `.github/workflows/ci.yml`: `ubuntu-latest`, Temurin JDK 25, `./mvnw -B --no-transfer-progress
   clean test` on every push to `main`, on pull requests and on demand. `permissions: contents: read`,
