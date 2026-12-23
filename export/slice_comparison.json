@@ -1,0 +1,383 @@
+{
+  "criterion" : "max abs logit difference < 1e-3 and 0 differing pixels in WT, TC and ET",
+  "slices" : 30,
+  "passed" : 17,
+  "failed" : 13,
+  "java" : {
+    "java" : "25.0.5.1",
+    "onnxruntime" : "1.32.0",
+    "os" : "Windows 11 amd64",
+    "logicalProcessors" : 12
+  },
+  "pytorch" : {
+    "python" : "3.13.18",
+    "torch" : "2.11.0+cpu",
+    "torch_threads" : 2,
+    "smp" : "0.5.0",
+    "numpy" : "2.1.3",
+    "scipy" : "1.16.3",
+    "nibabel" : "5.4.2"
+  },
+  "results" : [ {
+    "slice" : "BraTS2021_00105_slice_98",
+    "group" : "tumour",
+    "passed" : true,
+    "maxAbsLogitDiff" : 9.021759E-4,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : 0.0030345106,
+    "javaLogitClosestToZero" : 0.0031078085
+  }, {
+    "slice" : "BraTS2021_00105_slice_112",
+    "group" : "tumour",
+    "passed" : false,
+    "maxAbsLogitDiff" : 0.0018812418,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : 0.0017274832,
+    "javaLogitClosestToZero" : 0.0017258823
+  }, {
+    "slice" : "BraTS2021_00116_slice_73",
+    "group" : "tumour",
+    "passed" : true,
+    "maxAbsLogitDiff" : 9.98497E-4,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : -0.003384054,
+    "javaLogitClosestToZero" : -0.0034993216
+  }, {
+    "slice" : "BraTS2021_00116_slice_104",
+    "group" : "tumour",
+    "passed" : false,
+    "maxAbsLogitDiff" : 0.0010586381,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : -0.015361601,
+    "javaLogitClosestToZero" : -0.01564262
+  }, {
+    "slice" : "BraTS2021_00140_slice_62",
+    "group" : "tumour",
+    "passed" : true,
+    "maxAbsLogitDiff" : 7.29084E-4,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : 0.015088679,
+    "javaLogitClosestToZero" : 0.015179463
+  }, {
+    "slice" : "BraTS2021_00151_slice_46",
+    "group" : "tumour",
+    "passed" : false,
+    "maxAbsLogitDiff" : 0.006962776,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : 0.0021312227,
+    "javaLogitClosestToZero" : -0.004046537
+  }, {
+    "slice" : "BraTS2021_00154_slice_69",
+    "group" : "tumour",
+    "passed" : true,
+    "maxAbsLogitDiff" : 4.6348572E-4,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : 0.003922842,
+    "javaLogitClosestToZero" : 0.0037672743
+  }, {
+    "slice" : "BraTS2021_00154_slice_79",
+    "group" : "tumour",
+    "passed" : true,
+    "maxAbsLogitDiff" : 9.7465515E-4,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : -0.0047985516,
+    "javaLogitClosestToZero" : -0.004895903
+  }, {
+    "slice" : "BraTS2021_00156_slice_65",
+    "group" : "tumour",
+    "passed" : true,
+    "maxAbsLogitDiff" : 6.542206E-4,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : 0.001958079,
+    "javaLogitClosestToZero" : 0.0020577386
+  }, {
+    "slice" : "BraTS2021_00162_slice_29",
+    "group" : "tumour",
+    "passed" : false,
+    "maxAbsLogitDiff" : 0.0075843334,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : -0.028513137,
+    "javaLogitClosestToZero" : -0.025419228
+  }, {
+    "slice" : "BraTS2021_00196_slice_22",
+    "group" : "tumour_free",
+    "passed" : false,
+    "maxAbsLogitDiff" : 0.0015354156,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : -7.616182,
+    "javaLogitClosestToZero" : -7.6162524
+  }, {
+    "slice" : "BraTS2021_00201_slice_101",
+    "group" : "tumour",
+    "passed" : true,
+    "maxAbsLogitDiff" : 6.7329407E-4,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : 4.0998022E-4,
+    "javaLogitClosestToZero" : 3.3905357E-4
+  }, {
+    "slice" : "BraTS2021_00246_slice_47",
+    "group" : "tumour_free",
+    "passed" : false,
+    "maxAbsLogitDiff" : 0.0013237,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : -5.0381684,
+    "javaLogitClosestToZero" : -5.038179
+  }, {
+    "slice" : "BraTS2021_00246_slice_102",
+    "group" : "tumour_free",
+    "passed" : true,
+    "maxAbsLogitDiff" : 2.4604797E-4,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : -5.0502987,
+    "javaLogitClosestToZero" : -5.0503182
+  }, {
+    "slice" : "BraTS2021_00260_slice_63",
+    "group" : "tumour_free",
+    "passed" : false,
+    "maxAbsLogitDiff" : 0.001335144,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : -1.2072983,
+    "javaLogitClosestToZero" : -1.2078259
+  }, {
+    "slice" : "BraTS2021_00260_slice_109",
+    "group" : "tumour",
+    "passed" : false,
+    "maxAbsLogitDiff" : 0.0017185211,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : -0.0027216575,
+    "javaLogitClosestToZero" : -0.0022247806
+  }, {
+    "slice" : "BraTS2021_00262_slice_128",
+    "group" : "tumour_free",
+    "passed" : true,
+    "maxAbsLogitDiff" : 7.1144104E-4,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : -8.618195,
+    "javaLogitClosestToZero" : -8.618155
+  }, {
+    "slice" : "BraTS2021_00274_slice_92",
+    "group" : "tumour",
+    "passed" : true,
+    "maxAbsLogitDiff" : 8.1825256E-4,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : -0.005045616,
+    "javaLogitClosestToZero" : -0.005062215
+  }, {
+    "slice" : "BraTS2021_00274_slice_125",
+    "group" : "tumour",
+    "passed" : true,
+    "maxAbsLogitDiff" : 6.2942505E-4,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : -0.02127166,
+    "javaLogitClosestToZero" : -0.021209218
+  }, {
+    "slice" : "BraTS2021_00275_slice_89",
+    "group" : "tumour",
+    "passed" : true,
+    "maxAbsLogitDiff" : 5.7411194E-4,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : -6.608699,
+    "javaLogitClosestToZero" : -6.608791
+  }, {
+    "slice" : "BraTS2021_00301_slice_70",
+    "group" : "tumour",
+    "passed" : false,
+    "maxAbsLogitDiff" : 0.0017795563,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : -0.0071747308,
+    "javaLogitClosestToZero" : -0.007228352
+  }, {
+    "slice" : "BraTS2021_00301_slice_121",
+    "group" : "tumour_free",
+    "passed" : true,
+    "maxAbsLogitDiff" : 7.9345703E-4,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : -5.906842,
+    "javaLogitClosestToZero" : -5.906812
+  }, {
+    "slice" : "BraTS2021_00321_slice_64",
+    "group" : "tumour",
+    "passed" : true,
+    "maxAbsLogitDiff" : 5.0735474E-4,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : 0.026656125,
+    "javaLogitClosestToZero" : 0.026641391
+  }, {
+    "slice" : "BraTS2021_00321_slice_82",
+    "group" : "tumour_free",
+    "passed" : true,
+    "maxAbsLogitDiff" : 2.8419495E-4,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : -6.364488,
+    "javaLogitClosestToZero" : -6.3644667
+  }, {
+    "slice" : "BraTS2021_00366_slice_78",
+    "group" : "tumour",
+    "passed" : false,
+    "maxAbsLogitDiff" : 0.001982212,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : 0.006875832,
+    "javaLogitClosestToZero" : 0.008200176
+  }, {
+    "slice" : "BraTS2021_00391_slice_6",
+    "group" : "tumour_free",
+    "passed" : false,
+    "maxAbsLogitDiff" : 0.0012226105,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : -9.315272,
+    "javaLogitClosestToZero" : -9.31526
+  }, {
+    "slice" : "BraTS2021_00395_slice_59",
+    "group" : "tumour",
+    "passed" : true,
+    "maxAbsLogitDiff" : 2.1362305E-4,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : 0.0108237015,
+    "javaLogitClosestToZero" : 0.010803603
+  }, {
+    "slice" : "BraTS2021_00395_slice_69",
+    "group" : "tumour",
+    "passed" : true,
+    "maxAbsLogitDiff" : 5.8555603E-4,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : -7.955603E-4,
+    "javaLogitClosestToZero" : -8.316338E-4
+  }, {
+    "slice" : "BraTS2021_00409_slice_127",
+    "group" : "tumour_free",
+    "passed" : false,
+    "maxAbsLogitDiff" : 0.002614975,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : -3.0331643,
+    "javaLogitClosestToZero" : -3.03357
+  }, {
+    "slice" : "BraTS2021_00413_slice_27",
+    "group" : "tumour_free",
+    "passed" : false,
+    "maxAbsLogitDiff" : 0.0011119843,
+    "differingPixels" : {
+      "WT" : 0,
+      "TC" : 0,
+      "ET" : 0
+    },
+    "pytorchLogitClosestToZero" : -9.204504,
+    "javaLogitClosestToZero" : -9.204384
+  } ],
+  "differingPixels" : [ ]
+}

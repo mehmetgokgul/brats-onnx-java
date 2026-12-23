@@ -780,6 +780,40 @@ A bug the first run caught: `String.format("%.3f", …)` without a locale printe
 on a Turkish-locale machine. `Locale.ROOT` is now passed explicitly. A measurement whose decimal
 separator depends on the machine's language cannot be pasted into a README.
 
+### Extra measurement — Java and PyTorch on 30 slices
+**17 of 30 slices pass, 13 fail.** All 13 fail on the logit difference; no mask pixel differs on any slice.
+The criterion and the slice list were not changed after seeing this.
+
+**Method.** `kaggle/04_prepare_slices.py` rebuilds the test split and picks 20 tumour and 10 tumour-free slices
+with seed 42, from the ground truth only, at most two per patient, without the reference slice. It stops
+unless the weights and the regenerated reference input match the SHA-256 of the files in this repository.
+PyTorch 2.11.0 ran on Kaggle's CPU. `SliceComparison` (in `src/test/java`, a program that Surefire does not
+run) feeds the same inputs through `SegmentationModel` and `Logits` and writes `export/slice_comparison.json`.
+- All 61 files matched their SHA-256. The new PyTorch logits for the reference slice equal
+  `export/logits_torch.bin`: difference 0.0.
+- A PyTorch logit flipped on purpose in a copy was reported with the right slice, channel, row and column.
+
+**Result.** Max abs logit difference: 2.14e-4 to 7.58e-3 (`BraTS2021_00162_slice_29`). Passed: 13 of 20
+tumour and 4 of 10 tumour-free slices. The closest logit to zero is 4.10e-4 in PyTorch and 3.39e-4 in Java.
+On three slices the largest difference is bigger than the closest logit to zero, so margin alone does not
+explain the equal masks there.
+
+**Cause: rounding in ONNX Runtime's `GlobalAveragePool`.** Checked with one-off Python scripts, not committed:
+- Python onnxruntime 1.32.0 gives the same maximum as Java on all 30 slices, so it is not the Java code.
+- Against PyTorch in float64, PyTorch's float32 error is at most 9.9e-5 over the 30 slices and ONNX Runtime's
+  is up to 7.5e-3. The noise is not shared evenly between the two engines.
+- The 16 pooling layers average whole feature maps. With only those computed in float64 and everything else
+  unchanged, all 30 slices pass and the largest difference is 2.61e-4.
+- Most of the error appears at the default optimisation level, where the pooling runs in ONNX Runtime's
+  blocked (NCHWc) layout: on the 13 failing slices up to 7.5e-3, against 1.9e-3 at the levels
+  below. Two slices would fail at any level.
+- This refines steps 2–3, which put the difference down to summation order in general.
+
+**Limits.** 30 slices from one seed, one laptop CPU against one Kaggle CPU; other hardware can give other
+figures. The slices are BraTS data and are not in the repository, so CI does not repeat this. The model was
+not changed: exporting the pooling in float64 would be a new model file, and every reference and latency
+figure would have to be measured again.
+
 ### Step 5 — Java loader
 - `TensorLoader.load(path)` reads little-endian float32 (`ByteOrder.LITTLE_ENDIAN` set before `asFloatBuffer()`).
 - Verified against Python values: length 230400, first 3 = -1.1757812, min -1.2578125, max 4.1054688, `[0,2,120,120]` = 0.7319336.
