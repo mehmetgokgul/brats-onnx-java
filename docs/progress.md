@@ -559,6 +559,18 @@ is recorded instead of sitting silently at 0.
     differently, so this rests on the strings in the file.
   - The Linux and macOS libraries in the jar contain both strings. Only Linux was run.
 
+### Update — Spring Boot 4.2.1
+- The parent went from 4.2.0 to 4.2.1; no other version was edited. Reason: 4.2.0 brings Tomcat 11.0.27,
+  which is in the affected range of CVE-2026-118028 (RewriteValve, fixed in 11.0.29). 4.2.1 brings 11.0.30.
+- This is a dependency update. The project does not use RewriteValve: neither the code nor the
+  configuration mentions it.
+- `dependency:list`: `tomcat-embed-core` 11.0.30, JUnit still 6.1.3.
+- `./mvnw clean test`: 34 tests pass and the coverage check is met.
+- The 4.2.0 and 4.2.1 images got the same eight requests side by side. Status, content type and body were
+  identical: health 200, `export/input.bin` 200, 400 for a wrong size, a missing part and a missing
+  boundary, 413, 415, and 500 for a copy of `input.bin` with one T1 value set to 3e38. Every error is
+  `application/problem+json`, and the PNG is byte-identical to `docs/overlay.png`.
+
 ### Continuous integration
 - `.github/workflows/ci.yml`: `ubuntu-latest`, Temurin JDK 25, `./mvnw -B --no-transfer-progress
   clean test` on every push to `main`, on pull requests and on demand. `permissions: contents: read`,

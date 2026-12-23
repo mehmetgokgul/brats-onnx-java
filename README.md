@@ -376,7 +376,7 @@ Dockerfile · .dockerignore         two-stage image of the service: JDK 25 build
 | Export | ONNX opset 17, torch 2.11.0 on CPU, Python 3.13 |
 | Inference | Java 25 + onnxruntime 1.32.0 — the same version as the Python side, so both run the same engine on the same graph |
 | Build | Maven wrapper, `maven.compiler.release` 25, `-Xlint:all` passed from the build |
-| Service | Spring Boot 4.2.0, Spring MVC |
+| Service | Spring Boot 4.2.1, Spring MVC |
 | Container | Docker, two stages: `eclipse-temurin:25-jdk` to build, `eclipse-temurin:25-jre` to run |
 | Tests | JUnit 6.1.3, maven-surefire-plugin 3.6.1, JaCoCo 0.8.14 |
 | Output | `javax.imageio` PNG |
