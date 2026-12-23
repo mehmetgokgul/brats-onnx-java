@@ -29,7 +29,7 @@ public class SegmentationController {
         return "ok";
     }
 
-    // Without consumes, a POST that is not multipart ends in a 500 instead of a 415.
+    // Without consumes, a POST that is not multipart gets a 400 instead of a 415.
     @PostMapping(value = "/segment", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<byte[]> segment(@RequestParam("slice") MultipartFile slice) throws IOException {
         int expectedBytes = SegmentationModel.inputLength() * Float.BYTES;
