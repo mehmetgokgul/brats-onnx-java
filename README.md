@@ -27,6 +27,8 @@ flowchart LR
     A[PyTorch U-Net<br/><i>EfficientNet-B0 encoder</i>] -->|torch.onnx.export · opset 17| B[export/unet.onnx]
     B --> C[Java · ONNX Runtime 1.32.0<br/><i>SegmentationModel.infer</i>]
     C --> D[/out/mask.png<br/>WT · TC · ET/]
+    C --> S[Spring Boot<br/><i>POST /api/segment</i>]
+    S --> V[/overlay PNG<br/>FLAIR + mask/]
 
     A -.-> T[(export/logits_torch.bin)]
     B -.-> O[(export/logits_onnx.bin)]
@@ -35,10 +37,12 @@ flowchart LR
 
     style A fill:#2b2b2b,stroke:#888,color:#fff
     style D fill:#EE4C2C,stroke:#EE4C2C,color:#fff
+    style V fill:#EE4C2C,stroke:#EE4C2C,color:#fff
 ```
 
 Phase 1 is closed: the inference path is under test, the Dice measurement is done and the latency is
-measured. Phase 2 wraps the verified path in a Spring Boot service.
+measured. Phase 2 wraps the verified path in a Spring Boot service: one prepared slice in, one overlay
+PNG out. See [Running the service](#running-the-service).
 Step-by-step status, measurements and reasoning: [`docs/progress.md`](docs/progress.md).
 
 ## See it work
@@ -82,11 +86,11 @@ wrapper, so there is nothing else to install. On Windows call it as `mvnw.cmd` i
 ```
 
 ```
-Tests run: 21, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 34, Failures: 0, Errors: 0, Skipped: 0
 ```
 
 GitHub Actions runs that exact command on a clean Ubuntu runner with Temurin JDK 25 on every push to
-`main` — see [`.github/workflows/ci.yml`](.github/workflows/ci.yml). The reference tensors and
+`main` and on every pull request against it — see [`.github/workflows/ci.yml`](.github/workflows/ci.yml). The reference tensors and
 `unet.onnx` are committed, so CI needs no data setup and the badge above reflects a real run rather
 than a hand-written count.
 
@@ -108,6 +112,78 @@ The latency measurement is the same classpath with a different class:
 ```bash
 java --enable-native-access=ALL-UNNAMED -cp "target/classes:target/deps/*" com.mehmetgokgul.Benchmark
 ```
+
+## Running the service
+
+```bash
+./mvnw spring-boot:run
+```
+
+The model is loaded once at startup, and a missing model file stops the startup. In a second terminal,
+from the repository root (in Windows PowerShell call `curl.exe` instead of `curl`):
+
+```bash
+curl http://localhost:8080/api/health
+# ok
+
+curl -F "slice=@export/input.bin" http://localhost:8080/api/segment -o overlay.png
+```
+
+`overlay.png` for the reference slice, FLAIR as grey with the predicted mask on top:
+
+<img src="docs/overlay.png" width="240" alt="Predicted mask drawn over the FLAIR channel of the reference slice">
+
+### Input format
+
+The `slice` part is a raw file with no header:
+
+| Property | Value |
+|---|---|
+| Size | exactly 921600 bytes (230400 values of 4 bytes) |
+| Type | float32, little-endian |
+| Layout | NCHW `(1, 4, 240, 240)`, row by row |
+| Channel order | FLAIR, T1, T1ce, T2 |
+| Values | already cropped, zoomed and z-scored in Python |
+
+The service does no preprocessing. `preprocess_slice` in
+[`kaggle/01_prepare_slice.py`](kaggle/01_prepare_slice.py) crops all four channels to the FLAIR bounding
+box plus 5 pixels, zooms them to 240x240 and then z-scores each channel. The overlay is therefore in the
+cropped and zoomed frame, not in the coordinates of the original scan.
+
+Only the size and the finiteness of the values are checked. A big-endian file or unnormalised values can
+still get a 200 with a meaningless mask.
+
+### Responses
+
+| Status | When |
+|---|---|
+| 200 | `image/png`, 240x240 overlay |
+| 400 | wrong file size, a NaN or infinite value, no part named `slice`, or a broken multipart body |
+| 413 | file larger than 1 MB |
+| 415 | the request is not `multipart/form-data` |
+| 500 | inference failed; the reason goes to the server log, not to the client |
+
+Errors are `application/problem+json`:
+
+```json
+{"detail":"Expected 921600 bytes but got 691200","status":400,"title":"Bad Request"}
+```
+
+The service is for local use: it listens on 127.0.0.1 only and has no authentication, HTTPS or rate
+limit.
+
+### Out of scope, and why
+
+- **Reading NIfTI.** The service takes one prepared slice, not a scan. Volumes would need a NIfTI reader
+  and a way to choose the slice, and neither adds to what is verified here: that Java and PyTorch agree
+  on the same tensor.
+- **Preprocessing in Java.** Training used `scipy.ndimage.zoom` and NumPy. A Java version would be a
+  second implementation that has to be proven equal to the first, or the model would see input it was
+  not trained on.
+- **Resizing the input.** A file of the wrong size gets a 400. The raw file carries no dimensions, and
+  resizing belongs before the z-score, so doing it here would hide a mistake made earlier.
+- **OpenCV.** The Java side only thresholds and draws a PNG, and `BufferedImage` and `ImageIO` from the
+  JDK do that. OpenCV would be a second native library for no gain.
 
 ## Reference test slice
 
@@ -200,8 +276,9 @@ benchmark has no pass or fail to report.
 | `Benchmark` | latency: model load on its own, then 10 warm-up + 100 timed `infer` runs |
 | `api.BratsApiApplication` | Spring Boot entry point |
 | `api.ModelConfig` | loads the model once as a singleton bean, closed on shutdown |
-| `api.SegmentationController` | `POST /api/segment` and `GET /api/health`; checks the upload size |
-| `api.SegmentationService` | input tensor to overlay PNG bytes: inference, threshold, render, encode |
+| `api.SegmentationController` | `POST /api/segment` and `GET /api/health`; rejects uploads of the wrong size or with NaN or infinite values |
+| `api.SegmentationService` | input tensor to overlay PNG bytes: inference, threshold, render, encode; rejects logits that are not finite |
+| `api.ApiExceptionHandler` | turns broken multipart bodies into a 400 and unexpected errors into a 500 without engine detail |
 
 The ONNX export left the output dims dynamic (`[?, 3, ?, ?]`), so the shape is read from the result
 tensor at runtime and compared against `(1, 3, 240, 240)` rather than assumed.
@@ -234,6 +311,14 @@ only ever been green has not been shown to test anything:
 
 The breaks for the other API tests are listed in [docs/progress.md](docs/progress.md).
 
+Instruction coverage is 67.5% over all classes, and 92.3% without `Main` and `Benchmark`, which have no
+tests. The build fails below 80%. That check leaves the two classes out; the JaCoCo report still shows
+them. A run of a single test class covers too little to pass, so add `-Djacoco.haltOnFailure=false`:
+
+```bash
+./mvnw clean test -Dtest=LogitsTest -Djacoco.haltOnFailure=false
+```
+
 ## Project structure
 
 ```
@@ -247,8 +332,9 @@ src/main/java/com/mehmetgokgul/
 ├── TumorChannel.java              output index · colour · paint order
 ├── TensorLoader.java              little-endian float32 file or bytes into float[]
 ├── InferenceException.java        unchecked wrapper for OrtException
-└── api/                           BratsApiApplication · ModelConfig · SegmentationController · SegmentationService
+└── api/                           BratsApiApplication · ModelConfig · SegmentationController · SegmentationService · ApiExceptionHandler
 src/test/java/com/mehmetgokgul/    LogitsTest · MaskWriterTest · OverlayRendererTest · SegmentationModelTest · TensorLoaderTest
+└── api/                           SegmentationControllerTest · SegmentationApiTest
 kaggle/
 ├── 01_prepare_slice.py            reference slice + PyTorch logits (step 1)
 ├── 02_export_and_verify_onnx.py   ONNX export + verification (steps 2-3)
@@ -266,8 +352,8 @@ docs/progress.md                   step-by-step log: measurements, decisions, de
 | Export | ONNX opset 17, torch 2.11.0 on CPU, Python 3.13 |
 | Inference | Java 25 + onnxruntime 1.32.0 — the same version as the Python side, so both run the same engine on the same graph |
 | Build | Maven wrapper, `maven.compiler.release` 25, `-Xlint:all` passed from the build |
-| Service (in progress) | Spring Boot 4.2.0, Spring MVC |
-| Tests | JUnit 6.1.3, maven-surefire-plugin 3.6.1 |
+| Service | Spring Boot 4.2.0, Spring MVC |
+| Tests | JUnit 6.1.3, maven-surefire-plugin 3.6.1, JaCoCo 0.8.14 |
 | Output | `javax.imageio` PNG |
 
 ## Engineering notes worth reading
@@ -319,10 +405,6 @@ are in [`docs/progress.md`](docs/progress.md).
 
 ## Still open
 
-- Phase 2: the Spring Boot REST service around the verified path. The endpoints and their
-  error responses work and are tested; usage instructions are still to come.
-- Instruction coverage is 67.5% against a target of 80%. `Benchmark` and `Main` have no tests; without
-  them it is 92.3%. The build does not enforce the target.
 - The checkpoint that produced the training notebook's reported Dice is gone, so those figures can
   never be tied back to a file. Retraining would produce a *third* checkpoint and fix nothing unless
   the notebook is hardened first — evaluate the checkpoint reloaded from disk rather than the model
@@ -344,8 +426,8 @@ uses it:
 - U. Baid et al., "The RSNA-ASNR-MICCAI BraTS 2021 Benchmark on Brain Tumor Segmentation and
   Radiogenomic Classification", arXiv:2107.02314, 2021.
 
-The committed weights (`brats_unet_model_4channel.pth`, `export/unet.onnx`) and the mask image in
-`docs/` were produced from that data and inherit the same non-commercial research restriction. The
+The committed weights (`brats_unet_model_4channel.pth`, `export/unet.onnx`) and the images in
+`docs/` (`mask.png`, `overlay.png`) were produced from that data and inherit the same non-commercial research restriction. The
 architecture comes from
 [segmentation-models-pytorch](https://github.com/qubvel-org/segmentation_models.pytorch) (MIT) with
 an ImageNet-pretrained EfficientNet-B0 encoder.
@@ -358,4 +440,4 @@ diagnosis or any clinical decision.**
 The code in this repository (`src/`, `kaggle/`, `pom.xml`) is MIT licensed — see [LICENSE](LICENSE).
 
 The license does **not** cover the BraTS-derived tensors in `export/`, the trained weights, or the
-mask image in `docs/`; those stay under the BraTS terms described above.
+images in `docs/` (`mask.png`, `overlay.png`); those stay under the BraTS terms described above.

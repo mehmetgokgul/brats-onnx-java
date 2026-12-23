@@ -2,9 +2,9 @@
 
 ## Where we are
 
-- **Progress:** `██████████████████░░░` **86%**, 18 of 21 plan rows done (phase 1: 11 of 11, phase 2: 7
+- **Progress:** `███████████████████░░` **90%**, 19 of 21 plan rows done (phase 1: 11 of 11, phase 2: 8
   of 9). The bar is 21 characters wide, one per row, filled for each ✅ in the plan table. These count items, not effort:
-  phase 2 is a whole Spring Boot service, and step 20 (springdoc or Docker) is optional. Update the
+  phase 2 is a whole Spring Boot service, and step 20 (a Dockerfile) is optional. Update the
   bar, the percentage and the counts whenever a row in the plan table flips to ✅. The latency measurement is done but is not
   one of the 21: it was never a planned row, it is an extra measurement like the Dice one, and
   inventing a row for it after the fact would make the percentages mean something different than they
@@ -14,8 +14,8 @@
   optional 18. Nothing was done and nothing was dropped; the same work is split into eight rows instead
   of six, so 12 of 19 (63%) became 12 of 21 (57%) without any step changing status.
 - **Done:** steps 1–11 (reference slice, ONNX export, ONNX verification, Maven project with onnxruntime 1.32.0, Java `.bin` loader, model running from Java, sigmoid + threshold check against PyTorch, mask written as PNG, split into classes, JUnit 5 test, README).
-- **Next:** phase 2, the Spring Boot REST service around the verified path (steps 12–18 done, step 19 next, springdoc
-  or Docker optional at 20). Phase 1 is closed: the Dice measurement is resolved and published (the training
+- **Next:** step 20, a Dockerfile. The Spring Boot REST service around the verified path is finished
+  (steps 12–19). Phase 1 is closed: the Dice measurement is resolved and published (the training
   notebook's figures belong to a different checkpoint, proven under "Extra measurement" below), and
   the latency measurement is written and run. The suite is 34 tests across `LogitsTest`,
   `MaskWriterTest`, `OverlayRendererTest`, `SegmentationModelTest`, `TensorLoaderTest`,
@@ -51,8 +51,8 @@ Phase 2 — Spring Boot REST service (phase 1 is closed, so this is what is next
 | 16  | `POST /api/segment` (multipart `slice` → PNG) and `GET /api/health`           | ✅      |
 | 17  | Errors: 400 for bad input, 500 without engine detail, `ProblemDetail` bodies  | ✅      |
 | 18  | Tests: controller (MockMvc), HTTP path against PyTorch, coverage re-measured  | ✅      |
-| 19  | README and progress log for phase 2                                           | ⬜      |
-| 20  | Optional: springdoc-openapi or a Dockerfile, not both                         | ⬜      |
+| 19  | README and progress log for phase 2                                           | ✅      |
+| 20  | Optional: a Dockerfile (chosen over springdoc-openapi)                        | ⬜      |
 
 Not plan rows, recorded under "Results so far": the Dice measurement in three columns, and the
 inference latency measurement (`Benchmark.java`).
@@ -61,22 +61,12 @@ inference latency measurement (`Benchmark.java`).
 
 Work deliberately left for later. None of it blocks the next step.
 
-- **Concurrent `Run()` on one session: no official sentence found yet.** Step 13 shares one
-  `SegmentationModel` between all requests and takes no lock. The only primary source so far is a
-  maintainer comment in GitHub issue #20599; a search found third-party mirrors of the C# docs and a
-  Java wrapper's docs saying the same, and no sentence on onnxruntime.ai itself. Look once more at the
-  official Java API docs. If there is none, this line stays as it is: the claim rests on a maintainer
-  comment, not on documentation.
-- **Whether to enforce 80% coverage is not decided.** Instruction coverage after step 18 is 67.5% over
-  all classes and 92.3% without `Main` and `Benchmark`, which have no tests. With both included, 80%
-  cannot be reached. The build has no JaCoCo `check` yet.
-- **README has no usage section for the service yet** (how to start it, a `curl` example, status codes,
-  the overlay image). Step 19 adds it; step 17 has settled the error responses.
 - **The service does not check that input values are meaningful, only that they are finite.** A single
   1e6 in the T1 channel or a file saved as big-endian still gets a 200 (the first with 31389 coloured
   pixels instead of 2117, the second with an empty mask). A range check is deliberately left out.
 - **The service is for local use only.** It listens on 127.0.0.1 and has no authentication, HTTPS or
-  rate limit. If step 20 is Docker, the address must be 0.0.0.0 inside the container.
+  rate limit. In step 20 the address must be 0.0.0.0 inside
+  the container, with the port published as `-p 127.0.0.1:8080:8080` so that it stays local on the host.
 - **The training run's overall Dice (0.8980 / 0.9363 / 0.9290)** has not been re-measured here; see
   "Extra measurement — Dice in three columns".
 - **Mockito self-attach warning on JDK 25** is accepted for now. Do not touch `argLine` for it.
@@ -313,7 +303,7 @@ Two items deliberately left for later. Neither blocks phase 2.
   `bytes.length % Float.BYTES != 0` check would name the real cause. Not needed while every file is
   generated by `kaggle/01_prepare_slice.py`; fix it when phase 2 reads files this project did not
   generate.
-- **Coverage was 54.7% at this point, the target is 80%** (current figure under "Still open"). JaCoCo 0.8.14 is in `pom.xml` and the report is written to
+- **Coverage was 54.7% at this point, the target is 80%** (current figures under step 19). JaCoCo 0.8.14 is in `pom.xml` and the report is written to
   `target/site/jacoco/` on every `test` run; 54.7% is instruction coverage over the 12 tests.
   `Benchmark` (205 of 205 instructions missed) and `Main` (86 of 86) have no tests and account for 291
   of the 339 missed instructions; `SegmentationModel` is at about 75%, `MaskWriter` at 94%, and
@@ -350,7 +340,10 @@ is recorded instead of sitting silently at 0.
 - Failure path checked: starting with `--brats.model-path=export/nope.onnx` stops the app with
   `InferenceException: Could not load the ONNX model from export/nope.onnx`.
 - Starting normally: `Tomcat started on port 8080`, and `mvnw test` stays green.
-- No lock around `infer`; the evidence for that is listed under "Still open".
+- No lock around `infer`. ONNX Runtime's own design page allows it: "Multiple threads can invoke the
+  `Run()` method on the same inference session object"
+  (https://onnxruntime.ai/docs/reference/high-level-design.html, found in step 19). The Java API pages
+  do not mention it, and concurrent requests have not been tested here.
 - `out/mask.png`, last written by `Main` in step 14, is byte-identical to `docs/mask.png`, the copy
   made in step 11 (`cmp`), so phase 2 has not changed the output so far.
 
@@ -516,6 +509,23 @@ is recorded instead of sitting silently at 0.
   73.1% without testing them. The other 61 missed instructions are mostly error branches:
   `SegmentationModel` 37, `ApiExceptionHandler` 8, `MaskWriter` 6, `SegmentationService` 5,
   `BratsApiApplication.main` 5.
+
+### Step 19 — README for the service, coverage enforced
+- README has a "Running the service" section: start command, `curl` examples, input format, status codes,
+  and what is out of scope with the reasons. The `curl` commands were run against the running service.
+  200, 400, 413, 415 and 500 were seen again; the broken multipart body was not repeated, its 400 comes
+  from step 17.
+- `docs/overlay.png` is the service's answer for `export/input.bin`, byte-identical to the overlay of
+  step 16. It is derived from BraTS data, so both licence sentences in the README name it.
+- The build now fails below 80% instruction coverage: a JaCoCo `check` on the BUNDLE, in phase `test`,
+  after `report`. The default phase is `verify`, which CI never reaches with `clean test`.
+- `Main` and `Benchmark` are excluded from the check only. The report still shows them, and both numbers
+  are published: 67.5% with them, 92.3% without.
+- The check was seen failing: with the minimum at 0.95, in a throwaway copy, the build stopped with
+  `instructions covered ratio is 0.92, but expected minimum is 0.95`. At 0.80 all 34 tests and the check
+  pass.
+- Side effect: `clean test -Dtest=LogitsTest` alone covers 0.14 and fails the build.
+  `-Djacoco.haltOnFailure=false` turns the failure into a warning.
 
 ### Continuous integration
 - `.github/workflows/ci.yml`: `ubuntu-latest`, Temurin JDK 25, `./mvnw -B --no-transfer-progress
