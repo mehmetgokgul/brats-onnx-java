@@ -30,13 +30,13 @@ and each one was caught:
 | `OverlayRenderer`: one channel dropped when packing the grey | `greyScaleIsExactOnA4x2Image` |
 
 The breaks for the API tests, including the NaN check, the logit check and the 500 body, are in
-[step 18](progress.md#step-18--tests-for-the-api).
+[tests for the API](progress.md#tests-for-the-api).
 
 The `MaskWriter` test uses a 4x2 mask, not 240x240: on a square image a transposed `setRGB` gives a rotated
 picture without throwing, so only the eye would catch it.
 
 The breaks for the concurrency test, including one it misses about half the time, are in the
-[progress log](progress.md#update--concurrent-requests-and-the-docker-image-in-ci). **It is not a load test:** it
+[progress log](progress.md#concurrent-requests). **It is not a load test:** it
 checks that requests do not mix, and says nothing about speed or capacity.
 
 ## Coverage

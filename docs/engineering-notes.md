@@ -1,6 +1,6 @@
 # Engineering notes
 
-Back to the [README](../README.md). The full measurements and dead ends are in the [progress log](progress.md).
+Back to the [README](../README.md). The decisions and investigations are in the [progress log](progress.md).
 
 ## Data flow
 
@@ -51,24 +51,24 @@ tensor and compares it with `(1, 3, 240, 240)`.
   masks agree exactly because of margin: the logit closest to zero on this slice is 4.67e-3, about seven
   times the largest Java–PyTorch difference. On 30 more slices 13 miss the logit limit;
   the cause is in
-  [the 30-slice check](progress.md#extra-measurement--java-and-pytorch-on-30-slices). Diagnosis: [steps 2–3](progress.md#steps-23--onnx); margin:
-  [step 7](progress.md#step-7--sigmoid--threshold-vs-pytorch).
+  [the 30-slice check](progress.md#java-and-pytorch-on-30-slices). Diagnosis and margin:
+  [the acceptance criterion](progress.md#the-acceptance-criterion).
 - **`logit > 0`, not `sigmoid(logit) > 0.5f`.** A very small positive logit gives a sigmoid that rounds to
   exactly `0.5f`, so the second form would mark it as background. WT, TC and ET nest, so each channel gets
-  its own yes or no instead of a softmax. Details: [step 7](progress.md#step-7--sigmoid--threshold-vs-pytorch).
+  its own yes or no instead of a softmax. Details: [decisions](progress.md#decisions).
 - **Paint order is its own field, not the declaration order.** Declaring ET first kept every channel index
-  correct and still painted the whole tumour red. Details: [review pass](progress.md#review-pass-after-step-10).
+  correct and still painted the whole tumour red. Details: [weak tests](progress.md#weak-tests-found-in-review).
 - **CI's first run was a measurement, not a formality.** The tolerance against Python onnxruntime was 1e-5,
   set on the one machine where the difference is 0.0. The GitHub runner measured 1.5258789e-5 and the suite
   went red. The tolerance is now 1e-4. Details: [continuous integration](progress.md#continuous-integration).
 - **The mask test needed an absolute number.** Both masks ran through the same `toMask`, so inverting the
   threshold flipped them together and the test stayed green. The pixel counts measured in Python catch it.
-  Details: [review pass](progress.md#review-pass-after-step-10).
+  Details: [weak tests](progress.md#weak-tests-found-in-review).
 - **A shallow copy quietly disabled early stopping in the training notebook.** `model.state_dict().copy()`
   keeps the same tensors, so `restore_model` can only restore the last epoch. It cost nothing here, because
   the run finished all 20 epochs. The failure gives no exception and no warning. The fix is `copy.deepcopy`
   or `{k: v.detach().clone() for ...}`. Details:
-  [the bug in the notebook](progress.md#a-bug-in-the-training-notebook-found-while-reading-it).
+  [the bug in the notebook](progress.md#a-bug-in-the-training-notebook).
 
 ## Out of scope, and why
 

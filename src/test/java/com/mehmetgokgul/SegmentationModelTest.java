@@ -35,7 +35,7 @@ class SegmentationModelTest {
     // The project's written acceptance criterion. Observed on this slice: 6.904602e-4.
     private static final float TORCH_TOLERANCE = 1e-3f;
 
-    // Absolute counts measured on the Python side (docs/progress.md, step 8). The mask comparison
+    // Absolute counts measured on the Python side (docs/progress.md, "Reference slice"). The mask comparison
     // below only shows that Java and PyTorch agree, so it would stay green if toMask inverted the
     // threshold for both; these numbers would not. They hold for the Java logits as well because
     // the logit closest to 0 on this slice is 4.67e-3, about 7x the largest Java-PyTorch
