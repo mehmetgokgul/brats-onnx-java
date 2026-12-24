@@ -145,7 +145,7 @@ Errors are `application/problem+json`:
 - [Engineering notes](docs/engineering-notes.md): data flow, tech stack, six findings, what is out of scope and why
 - [Measurements](docs/measurements.md): reference slice, the 30-slice check, Dice in three columns, latency
 - [Testing](docs/testing.md): what the tests prove, and the deliberate breaks they caught
-- [Progress log](docs/progress.md): every step, decision and dead end
+- [Progress log](docs/progress.md): decisions, investigations and mistakes
 
 ## Data and model
 
