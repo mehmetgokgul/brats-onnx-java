@@ -13,7 +13,28 @@
 
     <groupId>com.mehmetgokgul</groupId>
     <artifactId>brats-onnx-java</artifactId>
-    <version>1.0-SNAPSHOT</version>
+    <version>1.0.0</version>
+    <name>brats-onnx-java</name>
+    <description>Brain tumour segmentation (PyTorch U-Net, ONNX) served from Java with Spring Boot</description>
+    <url>https://github.com/mehmetgokgul/brats-onnx-java</url>
+
+    <!-- Without the url above and the three blocks below, Maven inherits the parent's: Apache 2.0, the Spring developers and the Spring Boot URLs. -->
+    <licenses>
+        <license>
+            <name>MIT License</name>
+            <url>https://opensource.org/license/mit</url>
+            <comments>Code only. The BraTS-derived data, weights and images are not covered; see README.md.</comments>
+        </license>
+    </licenses>
+    <developers>
+        <developer>
+            <name>Mehmet Gökgül</name>
+            <url>https://github.com/mehmetgokgul</url>
+        </developer>
+    </developers>
+    <scm>
+        <url>https://github.com/mehmetgokgul/brats-onnx-java</url>
+    </scm>
 
     <properties>
         <!-- parent maps java.version to maven.compiler.release. -->
