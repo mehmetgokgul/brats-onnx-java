@@ -604,6 +604,11 @@ is recorded instead of sitting silently at 0.
   `contents: read`. It does not look at the picture; the tests do that.
 - The job's commands were tried locally first. With a wrong model path the health step failed, as it should.
 
+### Update — project metadata and version 1.0.0
+- `pom.xml` now states its own name, licence (MIT), developer and repository, because Maven was inheriting
+  Apache 2.0 and the Spring team from `spring-boot-starter-parent`. The version went from 1.0-SNAPSHOT to
+  1.0.0 because the project is finished; `./mvnw clean test` passes with 35 tests.
+
 ### Continuous integration
 - `.github/workflows/ci.yml`: `ubuntu-latest`, Temurin JDK 25, `./mvnw -B --no-transfer-progress
   clean test` on every push to `main`, on pull requests and on demand. `permissions: contents: read`,
